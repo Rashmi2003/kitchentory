@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
+import { randomBytes } from 'node:crypto';
 
 const databasePath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'data', 'kitchentory_app.sqlite');
 const database = new Database(databasePath);
@@ -86,6 +87,21 @@ if (duplicateOwners.length === 0) {
 } else {
   console.warn('[household] Existing duplicate household owners found; preserving records and enforcing the limit for new creations.');
 }
+
+database.exec(`
+  CREATE TABLE IF NOT EXISTS household_invitations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+    invited_by_user_id INTEGER NOT NULL REFERENCES users(id),
+    email TEXT NOT NULL,
+    token TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined', 'expired', 'cancelled')),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_household_pending_invitation_email
+    ON household_invitations(household_id, email) WHERE status = 'pending';
+`);
 
 database.exec(`
   CREATE TABLE IF NOT EXISTS household_preferences (
@@ -187,6 +203,59 @@ export function createHousehold({ name, ownerUserId, ownerName, ownerEmail, memb
     }
     throw error;
   }
+}
+
+export function createHouseholdInvitation({ householdId, ownerUserId, email }) {
+  const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId) ||
+      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+    return { success: false, error: 'Enter a valid email address.' };
+  }
+  const household = database.prepare(
+    'SELECT id, name FROM households WHERE id = ? AND owner_user_id = ?'
+  ).get(householdId, ownerUserId);
+  if (!household) return { success: false, error: 'Household not found or you are not its owner.' };
+  const existingMember = database.prepare(
+    'SELECT id FROM household_members WHERE household_id = ? AND lower(email) = ?'
+  ).get(householdId, normalizedEmail);
+  if (existingMember) return { success: false, error: 'That email address is already a household member.' };
+  const existingInvitation = database.prepare(
+    "SELECT id FROM household_invitations WHERE household_id = ? AND email = ? AND status = 'pending' AND expires_at > datetime('now')"
+  ).get(householdId, normalizedEmail);
+  if (existingInvitation) return { success: false, error: 'A pending invitation already exists for that email address.' };
+
+  const token = randomBytes(32).toString('hex');
+  const createdAt = new Date();
+  const expiresAt = new Date(createdAt.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  try {
+    const result = database.prepare(`
+      INSERT INTO household_invitations (household_id, invited_by_user_id, email, token, status, expires_at)
+      VALUES (?, ?, ?, ?, 'pending', ?)
+    `).run(householdId, ownerUserId, normalizedEmail, token, expiresAt);
+    return { success: true, invitation: {
+      id: Number(result.lastInsertRowid), householdId, householdName: household.name,
+      email: normalizedEmail, status: 'pending', createdAt: createdAt.toISOString(), expiresAt
+    }};
+  } catch (error) {
+    if (error?.code === 'SQLITE_CONSTRAINT_UNIQUE') return { success: false, error: 'A pending invitation already exists for that email address.' };
+    throw error;
+  }
+}
+
+export function getHouseholdInvitations({ householdId, ownerUserId }) {
+  if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId)) return [];
+  const household = database.prepare(
+    'SELECT id FROM households WHERE id = ? AND owner_user_id = ?'
+  ).get(householdId, ownerUserId);
+  if (!household) return [];
+  database.prepare(`
+    UPDATE household_invitations SET status = 'expired'
+    WHERE household_id = ? AND status = 'pending' AND expires_at <= datetime('now')
+  `).run(householdId);
+  return database.prepare(`
+    SELECT id, email, status, created_at AS createdAt, expires_at AS expiresAt
+    FROM household_invitations WHERE household_id = ? ORDER BY created_at DESC, id DESC
+  `).all(householdId);
 }
 
 export function getHouseholdsForOwner(ownerUserId) {

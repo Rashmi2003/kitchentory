@@ -208,7 +208,7 @@ export function createHousehold({ name, ownerUserId, ownerName, ownerEmail, memb
 export function createHouseholdInvitation({ householdId, ownerUserId, email }) {
   const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
   if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId) ||
-      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
     return { success: false, error: 'Enter a valid email address.' };
   }
   const household = database.prepare(

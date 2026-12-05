@@ -42,7 +42,7 @@ function App(){
  const toggle=(r:Recipe)=>{setRecipes(p=>p.some(x=>x.id===r.id)?p.map(x=>x.id===r.id?{...x,saved:!x.saved}:x):[...p,{...r,saved:true}]);setToast(r.saved?'Recipe unsaved':'Recipe saved')};
  const nav=[['recipe','Recipes',ChefHat],['inventory','Inventory',Box],['scanner','Scanner',Camera],['saved','Saved',Heart],['account','Account',UserRound]] as const;
  const title=selected?.name||(page==='recipe'?'Recipes':page==='inventory'?'Inventory':page==='scanner'?'Scan a product':page==='saved'?'Saved recipes':'Your account');
- return <div className="app"><main><header><div><p className="eyebrow">KITCHENTORY</p><h1>{title}</h1></div><button className="settings-button" aria-label="Account settings" onClick={()=>setSettingsOpen(true)}><Settings size={19}/></button></header>{toast&&<div className="toast">{toast}</div>}<div className="specific-body">{selected?<Detail r={selected} back={()=>setSelected(null)} toggle={()=>toggle(selected)}/>:page==='recipe'?<RecipeHome items={items} recipes={recipes} settings={settings} open={setSelected} toggle={toggle}/>:page==='inventory'?<InventoryPage items={items} setItems={setItems} recipes={recipes} settings={settings} open={setSelected} toggle={toggle}/>:page==='scanner'?<Scanner add={i=>{setItems(p=>[i,...p]);setToast(`${i.name} added to inventory`)}}/>:page==='saved'?<Saved recipes={recipes.filter(r=>r.saved)} open={setSelected} toggle={toggle}/>:<Account user={user} settings={settings} logout={()=>{setUser(null);localStorage.removeItem('kt-user')}} open={()=>setSettingsOpen(true)}/>}</div></main><nav className="bottom-tabs" aria-label="Primary navigation">{nav.map(([id,label,Icon])=>{const active=page===id;return <button key={id} type="button" className={active?'active':''} aria-current={active?'page':undefined} onClick={()=>{setPage(id);setSelected(null)}}><Icon size={20}/><span>{label}</span></button>})}</nav><SettingsModal open={settingsOpen} settings={settings} close={()=>setSettingsOpen(false)} save={s=>{setSettings(s);setSettingsOpen(false);setToast('Settings saved')}}/></div>
+ return <div className="app"><main><header><div><p className="eyebrow">KITCHENTORY</p><h1>{title}</h1></div><button className="settings-button" aria-label="Account settings" onClick={()=>setSettingsOpen(true)}><Settings size={19}/></button></header>{toast&&<div className="toast">{toast}</div>}<div className="specific-body">{selected?<Detail r={selected} back={()=>setSelected(null)} toggle={()=>toggle(selected)}/>:page==='recipe'?<RecipeHome items={items} recipes={recipes} settings={settings} open={setSelected} toggle={toggle}/>:page==='inventory'?<InventoryPage items={items} setItems={setItems} recipes={recipes} settings={settings} open={setSelected} toggle={toggle}/>:page==='scanner'?<Scanner add={i=>{setItems(p=>[i,...p]);setToast(`${i.name} added to inventory`)}}/>:page==='saved'?<Saved recipes={recipes.filter(r=>r.saved)} open={setSelected} toggle={toggle}/>:<Account user={user} settings={settings} logout={()=>{setUser(null);localStorage.removeItem('kt-user')}} open={()=>setSettingsOpen(true)} onHouseholdCreated={household=>{const updated={...user,role:'owner',householdId:String(household.id)};setUser(updated);localStorage.setItem('kt-user',JSON.stringify(updated));setSettings(current=>({...current,name:household.name,members:household.members.map((member:any)=>member.name+' · '+(member.role==='owner'?'Owner':'Member'))}));setToast('Household created successfully')}}/>}</div></main><nav className="bottom-tabs" aria-label="Primary navigation">{nav.map(([id,label,Icon])=>{const active=page===id;return <button key={id} type="button" className={active?'active':''} aria-current={active?'page':undefined} onClick={()=>{setPage(id);setSelected(null)}}><Icon size={20}/><span>{label}</span></button>})}</nav><SettingsModal open={settingsOpen} settings={settings} close={()=>setSettingsOpen(false)} save={s=>{setSettings(s);setSettingsOpen(false);setToast('Settings saved')}}/></div>
 }
 
 function Login({onLogin}:{onLogin:(u:any)=>void}){
@@ -116,7 +116,7 @@ function Login({onLogin}:{onLogin:(u:any)=>void}){
   try{
    const response=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})});
    const data=await response.json();
-   if(response.ok){onLogin({...data.user,householdId:H});return;}
+   if(response.ok){onLogin(data.user);return;}
    const legacy:any={'jordan.lee@kitchentory.test':['Jordan Lee','member'],'taylor.chen@kitchentory.test':['Taylor Chen','member']};
    if(legacy[email]&&password==='Kitchen@131Test!'){onLogin({email,name:legacy[email][0],role:legacy[email][1],householdId:H});return;}
    throw new Error(data.error||'Email or password is incorrect.');
@@ -189,6 +189,41 @@ function Saved({recipes,open,toggle}:{recipes:Recipe[];open:(r:Recipe)=>void;tog
 function Detail({r,back,toggle}:{r:Recipe;back:()=>void;toggle:()=>void}){return <div className="content detail"><button className="ghost" onClick={back}>← Back</button><div className="detail-grid"><div className="detail-image" style={{backgroundImage:r.image?`url(${r.image})`:undefined}}/><div className="detail-info"><div className="meta">{r.cuisine} · {r.time} minutes · {r.servings} servings · {r.difficulty}</div><h2>{r.name}</h2><h3>Ingredients</h3><ul className="detail-list">{r.ingredients.map(i=><li key={i.name}><b>{i.amount}</b> {i.name}</li>)}</ul>{r.optionalIngredients.length>0&&<><h3>Optional ingredients</h3><ul className="detail-list">{r.optionalIngredients.map(i=><li key={i.name}><b>{i.amount}</b> {i.name}</li>)}</ul></>}<h3>Equipment</h3><p>{r.equipment.join(', ')||'No special equipment'}</p><h3>Dietary & allergy information</h3><p><b>Dietary:</b> {r.dietary.join(', ')||'None specified'}<br/><b>Allergens:</b> {r.allergies.join(', ')||'None specified'}</p><h3>Preparation notes</h3><p>{r.notes}</p><h3>Instructions</h3><ol className="instructions">{r.instructions.map((s,i)=><li key={i}><b>Step {i+1}</b><span>{s}</span></li>)}</ol><button className="ghost" onClick={toggle}><Heart size={17} fill={r.saved?'#e06c75':'none'}/> {r.saved?'Unsave':'Save recipe'}</button></div></div></div>}
 
 function SettingsModal({open,settings,close,save}:{open:boolean;settings:HouseholdSettings;close:()=>void;save:(s:HouseholdSettings)=>void}){const[draft,setDraft]=useState(settings);useEffect(()=>{if(open)setDraft(settings)},[open,settings]);if(!open)return null;const toggle=(field:'dietary'|'allergies'|'cuisines'|'equipment',v:string)=>setDraft({...draft,[field]:draft[field].includes(v)?draft[field].filter(x=>x!==v):[...draft[field],v]});return <div className="modal-backdrop" role="dialog" aria-modal="true"><div className="modal"><div className="modal-head"><div><p className="eyebrow">ACCOUNT SETTINGS</p><h2>Household preferences</h2></div><button className="close" onClick={close}><X/></button></div><label>Household name<input value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label><h3>Dietary restrictions</h3><div className="chips">{['vegan','vegetarian','gluten-free'].map(v=><label className="chip-control" key={v}><input type="checkbox" checked={draft.dietary.includes(v)} onChange={()=>toggle('dietary',v)}/>{v}</label>)}</div><h3>Allergies</h3><div className="chips">{['gluten','dairy','egg','soy','coconut','corn','peanuts','shellfish'].map(v=><label className="chip-control" key={v}><input type="checkbox" checked={draft.allergies.includes(v)} onChange={()=>toggle('allergies',v)}/>{v}</label>)}</div><button className="primary wide" onClick={()=>save(draft)}>Save settings</button></div></div>}
-function Account({user,settings,logout,open}:{user:any;settings:HouseholdSettings;logout:()=>void;open:()=>void}){return <div className="content"><div className="panel account-card"><div className="big-avatar">{user.name[0]}</div><h2>{user.name}</h2><p className="muted">{user.email}</p><span className="pill">{user.role} · {settings.name}</span><h3>Household members</h3>{settings.members.map((x:string)=><div className="member" key={x}><div className="avatar">{x[0]}</div><span>{x}</span></div>)}<button className="primary wide" onClick={open}>Account settings</button><button className="danger wide" onClick={logout}>Log out</button></div></div>}
+function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settings:HouseholdSettings;logout:()=>void;open:()=>void;onHouseholdCreated:(household:any)=>void}){
+ const[showCreate,setShowCreate]=useState(!user.householdId);
+ const[name,setName]=useState('');
+ const[count,setCount]=useState('3');
+ const[names,setNames]=useState<string[]>([user.name||'', 'Jordan Lee', 'Taylor Chen']);
+ const[error,setError]=useState('');
+ const[busy,setBusy]=useState(false);
+ const submit=async(e:React.FormEvent<HTMLFormElement>)=>{
+  e.preventDefault();setError('');
+  const memberCount=Number(count);
+  if(!Number.isInteger(memberCount)||memberCount<1)return setError('Enter a positive whole-number member count.');
+  if(names.length!==memberCount||names.some(member=>!member.trim()))return setError('Enter a name for every household member.');
+  if(names[0].trim().toLowerCase()!==String(user.name||'').trim().toLowerCase())return setError('The first member must be the account owner.');
+  setBusy(true);
+  try{
+   const response=await fetch('/api/households',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,memberCount,memberNames:names,ownerUserId:user.id,ownerName:user.name,ownerEmail:user.email})});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.error||'Unable to create household.');
+   onHouseholdCreated(data.household);setShowCreate(false);
+  }catch(err){setError(err instanceof Error?err.message:'Unable to create household right now.');}
+  finally{setBusy(false);}
+ };
+ const changeCount=(value:string)=>{setCount(value);const n=Number(value);if(Number.isInteger(n)&&n>0&&n<=20)setNames(current=>Array.from({length:n},(_,i)=>current[i]||''));};
+ return <div className="content"><div className="panel account-card"><div className="big-avatar">{user.name[0]}</div><h2>{user.name}</h2><p className="muted">{user.email}</p><span className="pill">{user.role||'member'}{user.householdId?' · '+settings.name:' · No household yet'}</span>
+ {!user.householdId&&<><h3>Create your household</h3><p className="muted">Set up a shared kitchen and add its members.</p></>}
+ {user.householdId&&<><h3>Household members</h3>{settings.members.map((x:string)=><div className="member" key={x}><div className="avatar">{x[0]}</div><span>{x}</span></div>)}</>}
+ {showCreate&&!user.householdId&&<form onSubmit={submit}>
+  <label>Household name<input value={name} onChange={e=>setName(e.target.value)} required maxLength={100} placeholder="Spartan Shared Kitchen"/></label>
+  <label>Member count<input type="number" min="1" max="20" step="1" value={count} onChange={e=>changeCount(e.target.value)} required/></label>
+  {names.map((member,index)=><label key={index}>Member {index+1} name<input value={member} onChange={e=>setNames(current=>current.map((value,i)=>i===index?e.target.value:value))} required placeholder={index===0?'Household owner name':'Member name'}/></label>)}
+  <label>Owner email<input type="email" value={user.email} readOnly/></label>
+  {error&&<div className="error" role="alert">{error}</div>}
+  <button className="primary wide" disabled={busy}>{busy?'Creating household...':'Create Household'}</button>
+ </form>}
+ <button className="primary wide" onClick={open}>Account settings</button><button className="danger wide" onClick={logout}>Log out</button></div></div>;
+}
 
 createRoot(document.getElementById('root')!).render(<App/>);

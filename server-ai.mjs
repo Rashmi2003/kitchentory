@@ -50,7 +50,7 @@ app.post('/api/auth/register', (req, res) => {
 app.post('/api/auth/recovery', (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
 
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return res.status(400).json({ success: false, error: 'Enter a valid email address.' });
   }
 

@@ -29,6 +29,39 @@ const settingsSeed:HouseholdSettings={name:'Spartan Shared Kitchen',members:['Al
 const today=()=>new Date().toISOString().slice(0,10);
 const migrate=()=>load<Recipe[]>('kt-recipes',[]).filter(r=>Boolean(r.source?.id||r.source?.provider));
 
+
+function InvitationAcceptance({token,user,onLogin}:{token:string;user:any;onLogin:(u:any)=>void}){
+ const[invitation,setInvitation]=useState<any|null>(null);
+ const[loading,setLoading]=useState(true);
+ const[busy,setBusy]=useState(false);
+ const[error,setError]=useState('');
+ const[success,setSuccess]=useState('');
+ useEffect(()=>{
+  let active=true;
+  fetch('/api/invitations/'+encodeURIComponent(token)).then(async response=>{const data=await response.json();if(!response.ok||!data.success)throw new Error(data.error||'Unable to load invitation.');if(active)setInvitation(data.invitation);})
+   .catch(err=>{if(active)setError(err instanceof Error?err.message:'Unable to load invitation.');})
+   .finally(()=>{if(active)setLoading(false)});
+  return()=>{active=false};
+ },[token]);
+ const accept=async()=>{
+  if(!user?.email)return setError('Log in or create an account before accepting this invitation.');
+  setBusy(true);setError('');setSuccess('');
+  try{
+   const response=await fetch('/api/invitations/'+encodeURIComponent(token)+'/accept',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:user.email,name:user.name})});
+   const data=await response.json();if(!response.ok||!data.success)throw new Error(data.error||'Unable to accept invitation.');
+   setSuccess(data.message+' Household: '+data.household.name+'.');
+   setInvitation((current:any)=>({...current,status:'accepted'}));
+  }catch(err){setError(err instanceof Error?err.message:'Unable to accept invitation.');}
+  finally{setBusy(false)}
+ };
+ if(!user)return <Login onLogin={onLogin}/>;
+ return <div className="login"><div className="login-card invite-accept-card"><div className="logo-mark"><House size={28}/></div><p className="eyebrow">HOUSEHOLD INVITATION</p><h1>Join a shared kitchen</h1>
+  {loading?<p className="muted">Loading invitation...</p>:invitation&&<><h2>{invitation.householdName}</h2><p className="muted">You have been invited to join this household.</p><p className="muted">Invitation method: {invitation.method} · Expires {new Date(invitation.expiresAt).toLocaleString()}</p><p className="muted">Signed in as {user.email}</p>{invitation.status==='pending'?<button className="primary wide" disabled={busy} onClick={accept}>{busy?'Accepting...':'Accept invitation'}</button>:<div className={invitation.status==='accepted'?'success':'error'}>{invitation.status==='accepted'?'This invitation has already been accepted.':'This invitation is '+invitation.status+'.'}</div>}</>}
+  {error&&<div className="error" role="alert">{error}</div>}{success&&<div className="success" role="status">{success}</div>}
+  <button className="ghost wide" type="button" onClick={()=>{window.history.replaceState({},'', '/');window.location.reload()}}>Back to Kitchentory</button>
+ </div></div>;
+}
+
 function App(){
  const[user,setUser]=useState<any>(load('kt-user',null));
  const[items,setItems]=useState<InventoryItem[]>(load('kt-items',itemsSeed));
@@ -43,7 +76,10 @@ function App(){
  useEffect(()=>{if(!user?.id)return;let active=true;fetch('/api/households?ownerUserId='+encodeURIComponent(String(user.id))).then(r=>r.json()).then(data=>{if(!active||!data.success)return;const list=data.households||[];setHouseholds(list);setActiveHouseholdId(current=>{const next=list.some((h:any)=>String(h.id)===current)?current:(list[0]?String(list[0].id):'');return next;});}).catch(()=>{});return()=>{active=false}},[user?.id]);
  useEffect(()=>{if(!activeHouseholdId)return;const household=households.find(h=>String(h.id)===activeHouseholdId);const stored=householdPreferences[activeHouseholdId];setSettings({...settingsSeed,...(stored||{}),name:household?.name||stored?.name||settingsSeed.name,members:household?.members?.map((m:any)=>m.name+' · '+(m.role==='owner'?'Owner':'Member'))||stored?.members||settingsSeed.members,dietary:household?.dietary??stored?.dietary??[],allergies:household?.allergies??stored?.allergies??[]});},[activeHouseholdId,households,householdPreferences]);
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),2800);return()=>clearTimeout(t)},[toast]);
- if(!user)return <Login onLogin={u=>{setUser(u);localStorage.setItem('kt-user',JSON.stringify(u))}}/>;
+ const loginUser=(u:any)=>{setUser(u);localStorage.setItem('kt-user',JSON.stringify(u))};
+ const inviteToken=window.location.pathname.match(/^\\/invite\\/([a-f0-9]{64})\\/?$/)?.[1];
+ if(inviteToken)return <InvitationAcceptance token={inviteToken} user={user} onLogin={loginUser}/>;
+ if(!user)return <Login onLogin={loginUser}/>;
  const toggle=(r:Recipe)=>{setRecipes(p=>p.some(x=>x.id===r.id)?p.map(x=>x.id===r.id?{...x,saved:!x.saved}:x):[...p,{...r,saved:true}]);setToast(r.saved?'Recipe unsaved':'Recipe saved')};
  const nav=[['recipe','Recipes',ChefHat],['inventory','Inventory',Box],['scanner','Scanner',Camera],['saved','Saved',Heart],['account','Account',UserRound]] as const;
  const title=selected?.name||(page==='recipe'?'Recipes':page==='inventory'?'Inventory':page==='scanner'?'Scan a product':page==='saved'?'Saved recipes':'Your account');

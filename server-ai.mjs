@@ -3,7 +3,7 @@ import { createServer as createViteServer } from 'vite';
 import path from 'node:path';
 import { databaseStatus, getDatabaseRecipes } from './recipe-database.mjs';
 import { registerUser, authenticateUser, createPasswordResetToken, resetUserPassword } from './auth-database.mjs';
-import { createHousehold, getHouseholdsForOwner, updateHouseholdMembers, deleteHousehold, updateHouseholdPreferences, createHouseholdInvitation, getHouseholdInvitations } from './household-database.mjs';
+import { createHousehold, getHouseholdsForOwner, updateHouseholdMembers, deleteHousehold, updateHouseholdPreferences, createHouseholdInvitation, getHouseholdInvitations, getHouseholdInvitationByToken, acceptHouseholdInvitation } from './household-database.mjs';
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
@@ -140,6 +140,42 @@ app.get('/api/households/:id/invitations', (req, res) => {
   if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId)) return res.status(400).json({ success: false, error: 'A valid household and owner are required.' });
   try { return res.json({ success: true, invitations: getHouseholdInvitations({ householdId, ownerUserId }) }); }
   catch (error) { console.error('[household] invitation lookup failed:', error); return res.status(500).json({ success: false, error: 'Unable to load invitations.' }); }
+});
+
+
+app.get('/api/invitations/:token', (req, res) => {
+  try {
+    const result = getHouseholdInvitationByToken(req.params.token);
+    if (!result.success) return res.status(404).json(result);
+    const invitation = result.invitation;
+    if (invitation.status === 'pending' && new Date(invitation.expiresAt).getTime() <= Date.now()) {
+      return res.json({ success: true, invitation: { ...invitation, status: 'expired' } });
+    }
+    return res.json({ success: true, invitation });
+  } catch (error) {
+    console.error('[household] invitation lookup failed:', error);
+    return res.status(500).json({ success: false, error: 'Unable to load this invitation.' });
+  }
+});
+
+app.post('/api/invitations/:token/accept', (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email : '';
+  const name = typeof req.body?.name === 'string' ? req.body.name : '';
+  let now = new Date();
+  // Controlled clock is available only in local development for TC-18.
+  if (process.env.NODE_ENV !== 'production' && typeof req.body?.testDate === 'string') {
+    const testDate = new Date(req.body.testDate);
+    if (Number.isNaN(testDate.getTime())) return res.status(400).json({ success: false, error: 'Invalid test date.' });
+    now = testDate;
+  }
+  try {
+    const result = acceptHouseholdInvitation({ token: req.params.token, email, name, now });
+    if (!result.success) return res.status(400).json(result);
+    return res.json({ success: true, message: result.alreadyMember ? 'You are already a member of this household.' : 'Invitation accepted. You have been added to the household.', household: result.household });
+  } catch (error) {
+    console.error('[household] invitation acceptance failed:', error);
+    return res.status(500).json({ success: false, error: 'Unable to accept this invitation.' });
+  }
 });
 
 app.post('/api/households/:id/invitations', (req, res) => {

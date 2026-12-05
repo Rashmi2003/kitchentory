@@ -2,12 +2,50 @@ import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'node:path';
 import { databaseStatus, getDatabaseRecipes } from './recipe-database.mjs';
+import { registerUser } from './auth-database.mjs';
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
 let requestNumber = 0;
 
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
+
+app.post('/api/auth/register', (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+  if (!name || !email || !password) {
+    return res.status(400).json({ success: false, error: 'Please complete all fields.' });
+  }
+
+  if (name.length > 100) {
+    return res.status(400).json({ success: false, error: 'Name must be 100 characters or fewer.' });
+  }
+
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    return res.status(400).json({ success: false, error: 'Enter a valid email address.' });
+  }
+
+  if (password.length < 8 || !/[A-Z]/.test(password) || !/\\d/.test(password)) {
+    return res.status(400).json({ success: false, error: 'Password must be at least 8 characters and include an uppercase letter and a number.' });
+  }
+
+  try {
+    const result = registerUser({ name, email, password });
+    if (!result.success) {
+      return res.status(409).json(result);
+    }
+    return res.status(201).json({
+      success: true,
+      message: 'Your account was created successfully.',
+      user: result.user
+    });
+  } catch (error) {
+    console.error('[auth] registration failed:', error);
+    return res.status(500).json({ success: false, error: 'Unable to create your account right now.' });
+  }
+});
 
 app.get('/api/recipes/status', (req, res) => {
   const status = databaseStatus();

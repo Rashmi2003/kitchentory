@@ -330,8 +330,12 @@ export function acceptHouseholdInvitation({ token, email, name, now = new Date()
   const user = database.prepare('SELECT id, name, email FROM users WHERE email = ?').get(normalizedEmail);
   const memberName = user?.name || normalizedName;
   const transaction = database.transaction(() => {
-    const existing = database.prepare('SELECT id FROM household_members WHERE household_id = ? AND lower(email) = ?').get(invitation.household_id, normalizedEmail);
+    const existing = database.prepare('SELECT id, user_id FROM household_members WHERE household_id = ? AND lower(email) = ?').get(invitation.household_id, normalizedEmail);
     if (existing) {
+      // A prior local test may have added the member before the account existed.
+      if (!existing.user_id && user?.id) {
+        database.prepare('UPDATE household_members SET user_id = ?, name = ? WHERE id = ?').run(user.id, memberName, existing.id);
+      }
       database.prepare("UPDATE household_invitations SET status = 'accepted' WHERE id = ? AND status = 'pending'").run(invitation.id);
       return { alreadyMember: true };
     }
@@ -363,8 +367,15 @@ export function getHouseholdInvitations({ householdId, ownerUserId }) {
 }
 
 export function getHouseholdsForOwner(ownerUserId) {
-  return database.prepare('SELECT id FROM households WHERE owner_user_id = ? ORDER BY created_at, id').all(ownerUserId)
-    .map(row => householdWithMembers(row.id));
+  if (!Number.isInteger(ownerUserId)) return [];
+  // Include both households owned by the account and households it joined by invitation.
+  return database.prepare(`
+    SELECT DISTINCT h.id
+    FROM households h
+    LEFT JOIN household_members hm ON hm.household_id = h.id
+    WHERE h.owner_user_id = ? OR hm.user_id = ?
+    ORDER BY h.id
+  `).all(ownerUserId, ownerUserId).map(row => householdWithMembers(row.id));
 }
 
 export function updateHouseholdMembers({ householdId, ownerUserId, memberNames }) {

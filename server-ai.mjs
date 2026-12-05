@@ -144,12 +144,23 @@ app.get('/api/households/:id/invitations', (req, res) => {
 
 app.post('/api/households/:id/invitations', (req, res) => {
   const householdId = Number(req.params.id), ownerUserId = Number(req.body?.ownerUserId);
+  const method = typeof req.body?.method === 'string' ? req.body.method : '';
   const email = typeof req.body?.email === 'string' ? req.body.email : '';
+  const phone = typeof req.body?.phone === 'string' ? req.body.phone : '';
   if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId)) return res.status(400).json({ success: false, error: 'A valid household and owner are required.' });
   try {
-    const result = createHouseholdInvitation({ householdId, ownerUserId, email });
+    const result = createHouseholdInvitation({ householdId, ownerUserId, method, email, phone });
     if (!result.success) return res.status(400).json(result);
-    return res.status(201).json({ success: true, message: 'Invitation created. Email delivery is not configured in this environment.', invitation: result.invitation });
+    const invitation = result.invitation;
+    const origin = req.get('origin') || `${req.protocol}://${req.get('host')}`;
+    invitation.url = `${origin}/invite/${invitation.token}`;
+    const messages = {
+      email: 'Invitation record created. Email delivery is not configured in this environment.',
+      phone: 'Phone invitation record created. SMS delivery is not configured in this environment.',
+      link: 'Unique household invitation link generated.',
+      code: 'Unique household invitation code generated.'
+    };
+    return res.status(201).json({ success: true, message: messages[method], invitation });
   } catch (error) { console.error('[household] invitation creation failed:', error); return res.status(500).json({ success: false, error: 'Unable to create the invitation.' }); }
 });
 

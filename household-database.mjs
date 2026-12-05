@@ -219,6 +219,7 @@ export function createHouseholdInvitation({ householdId, ownerUserId, email }) {
     'SELECT id FROM household_members WHERE household_id = ? AND lower(email) = ?'
   ).get(householdId, normalizedEmail);
   if (existingMember) return { success: false, error: 'That email address is already a household member.' };
+  database.prepare("UPDATE household_invitations SET status = 'expired' WHERE household_id = ? AND status = 'pending' AND expires_at <= datetime('now')").run(householdId);
   const existingInvitation = database.prepare(
     "SELECT id FROM household_invitations WHERE household_id = ? AND email = ? AND status = 'pending' AND expires_at > datetime('now')"
   ).get(householdId, normalizedEmail);

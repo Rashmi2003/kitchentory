@@ -218,6 +218,9 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
  const[names,setNames]=useState<string[]>([user.name||'', 'Jordan Lee', 'Taylor Chen']);
  const[ownerEmail,setOwnerEmail]=useState(String(user.email||''));
  const[editNames,setEditNames]=useState<string[]>([]);
+ const[inviteEmail,setInviteEmail]=useState('');
+ const[invitationMessage,setInvitationMessage]=useState('');
+ const[invitations,setInvitations]=useState<any[]>([]);
  const[error,setError]=useState('');
  const[listError,setListError]=useState('');
  const[busy,setBusy]=useState(false);
@@ -264,7 +267,24 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
   }catch(err){setError(err instanceof Error?err.message:'Unable to delete household.')}
   finally{setBusy(false)}
  };
- const beginEdit=(household:any)=>{setEditing(household);setEditNames(household.members.map((member:any)=>member.name));setError('')};
+ const beginEdit=async(household:any)=>{
+  setEditing(household);setEditNames(household.members.map((member:any)=>member.name));setError('');
+  setInviteEmail('');setInvitationMessage('');setInvitations([]);
+  try{const response=await fetch('/api/households/'+household.id+'/invitations?ownerUserId='+encodeURIComponent(String(user.id)));const data=await response.json();if(response.ok&&data.success)setInvitations(data.invitations||[])}catch{}
+ };
+ const sendInvitation=async(e:React.FormEvent<HTMLFormElement>)=>{
+  e.preventDefault();setError('');setInvitationMessage('');
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(inviteEmail.trim()))return setError('Enter a valid email address.');
+  setBusy(true);
+  try{
+   const response=await fetch('/api/households/'+editing.id+'/invitations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ownerUserId:user.id,email:inviteEmail.trim()})});
+   const data=await response.json();if(!response.ok)throw new Error(data.error||'Unable to create invitation.');
+   setInvitations(current=>[data.invitation,...current]);
+   setInvitationMessage('Pending invitation created for '+data.invitation.email+'. It expires in 7 days. Email delivery is not configured locally.');
+   setInviteEmail('');
+  }catch(err){setError(err instanceof Error?err.message:'Unable to create invitation.')}
+  finally{setBusy(false)}
+ };
  const saveMembers=async(e:React.FormEvent<HTMLFormElement>)=>{
   e.preventDefault();setError('');
   if(editNames.length<1||editNames.length>20||editNames.some(member=>!member.trim()))return setError('Enter between 1 and 20 member names.');
@@ -301,6 +321,15 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
   {editing&&<div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setEditing(null)}}><section className="modal household-modal" role="dialog" aria-modal="true" aria-labelledby="edit-household-title">
    <div className="modal-head"><div><p className="eyebrow">HOUSEHOLD SETTINGS</p><h2 id="edit-household-title">Edit members</h2><p className="muted">Update who belongs to {editing.name}.</p></div><button className="close" type="button" aria-label="Close" onClick={()=>setEditing(null)}>×</button></div>
    <form className="household-form" onSubmit={saveMembers}>
+    <section className="household-invitation-panel">
+     <div><h3>Invite a member by email</h3><p className="muted">Create a pending invitation that is valid for seven days.</p></div>
+     <form className="household-invite-form" onSubmit={sendInvitation}>
+      <label>Email address<input type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="jordan.lee@kitchentory.test" required/></label>
+      <button className="primary" type="submit" disabled={busy}>{busy?'Creating...':'Send invitation'}</button>
+     </form>
+     {invitationMessage&&<div className="success" role="status">{invitationMessage}</div>}
+     {invitations.length>0&&<div className="household-invitation-list"><h4>Invitations</h4>{invitations.map(invitation=><div className="account-member" key={invitation.id}><span>{invitation.email}</span><span className="member-role">{invitation.status}</span><small>Expires {new Date(invitation.expiresAt).toLocaleString()}</small></div>)}</div>}
+    </section>
     <div className="household-member-fields edit-member-fields">{editNames.map((member,index)=><div className="editable-member-row" key={index}><label><span>Member {index+1}{index===0?' · Owner':''}</span><input value={member} onChange={e=>setEditNames(current=>current.map((value,i)=>i===index?e.target.value:value))} required readOnly={index===0}/></label>{index>0&&<button className="remove-member" type="button" aria-label={'Remove '+member} onClick={()=>setEditNames(current=>current.filter((_,i)=>i!==index))}>×</button>}</div>)}</div>
     {editNames.length<20&&<button className="ghost add-household-member" type="button" onClick={()=>setEditNames(current=>[...current,''])}>＋ Add member</button>}
     {error&&<div className="error" role="alert">{error}</div>}

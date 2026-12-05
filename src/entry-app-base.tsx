@@ -221,6 +221,7 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
  const[inviteEmail,setInviteEmail]=useState('');
  const[invitationMessage,setInvitationMessage]=useState('');
  const[inviteMethod,setInviteMethod]=useState<'email'|'phone'|'link-code'|''>('');
+ const[inviteModalOpen,setInviteModalOpen]=useState(false);
  const[invitations,setInvitations]=useState<any[]>([]);
  const[error,setError]=useState('');
  const[listError,setListError]=useState('');
@@ -270,7 +271,7 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
  };
  const beginEdit=async(household:any)=>{
   setEditing(household);setEditNames(household.members.map((member:any)=>member.name));setError('');
-  setInviteEmail('');setInvitationMessage('');setInvitations([]);setInviteMethod('');
+  setInviteEmail('');setInvitationMessage('');setInvitations([]);setInviteMethod('');setInviteModalOpen(false);
   try{const response=await fetch('/api/households/'+household.id+'/invitations?ownerUserId='+encodeURIComponent(String(user.id)));const data=await response.json();if(response.ok&&data.success)setInvitations(data.invitations||[])}catch{}
  };
  const sendInvitation=async()=>{
@@ -323,27 +324,32 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
    <div className="modal-head"><div><p className="eyebrow">HOUSEHOLD SETTINGS</p><h2 id="edit-household-title">Edit members</h2><p className="muted">Update who belongs to {editing.name}.</p></div><button className="close" type="button" aria-label="Close" onClick={()=>setEditing(null)}>×</button></div>
    <form className="household-form" onSubmit={saveMembers}>
     <section className="household-invitation-panel">
-     {!inviteMethod?<div className="invite-method-picker">
-      <div><h3>Invite a member</h3><p className="muted">Choose how you want to invite someone to {editing.name}.</p></div>
-      <button className="primary" type="button" onClick={()=>setInviteMethod('email')}>Email</button>
-      <button className="ghost" type="button" onClick={()=>setInviteMethod('phone')}>Phone <span className="coming-soon">Coming soon</span></button>
-      <button className="ghost" type="button" onClick={()=>setInviteMethod('link-code')}>Invitation link or code <span className="coming-soon">Coming soon</span></button>
-     </div>:inviteMethod==='email'?<>
-      <div className="invite-method-heading"><div><h3>Email invitation</h3><p className="muted">Create a pending invitation that is valid for seven days.</p></div><button className="text-button" type="button" onClick={()=>{setInviteMethod('');setInvitationMessage('');setError('')}}>Change method</button></div>
-      <div className="household-invite-form">
-       <label>Email address<input type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="jordan.lee@kitchentory.test" required/></label>
-       <button className="primary" type="button" disabled={busy} onClick={sendInvitation}>{busy?'Creating...':'Send email invitation'}</button>
-      </div>
-     </>:<div className="invite-method-coming-soon">
-      <h3>{inviteMethod==='phone'?'Phone invitation':'Invitation link or code'}</h3>
-      <p className="muted">{inviteMethod==='phone'?'Phone invitations will be available when TC-15 is implemented.':'Invitation links and codes will be available when TC-16 is implemented.'}</p>
-      <button className="text-button" type="button" onClick={()=>setInviteMethod('')}>← Back to invitation methods</button>
-     </div>}
+     <div className="invite-method-heading">
+      <div><h3>Invite a member</h3><p className="muted">Send an invitation to join {editing.name}.</p></div>
+      <button className="primary" type="button" onClick={()=>{setInviteMethod('');setInviteModalOpen(true)}}>Send invite</button>
+     </div>
      {invitationMessage&&<div className="success" role="status">{invitationMessage}</div>}
      {invitations.length>0&&<div className="household-invitation-list"><h4>Invitations</h4>{invitations.map(invitation=><div className="account-member" key={invitation.id}><span>{invitation.email}</span><span className="member-role">{invitation.status}</span><small>Expires {new Date(invitation.expiresAt).toLocaleString()}</small></div>)}</div>}
+     {inviteModalOpen&&<div className="modal-backdrop invite-modal-backdrop" role="presentation" onClick={e=>{if(e.target===e.currentTarget){setInviteModalOpen(false);setInviteMethod('')}}}>
+      <div className="modal invite-method-modal" role="dialog" aria-modal="true" aria-labelledby="invite-modal-title">
+       <div className="modal-head"><div><p className="eyebrow">HOUSEHOLD INVITATION</p><h2 id="invite-modal-title">{inviteMethod==='email'?'Invite by email':inviteMethod==='phone'?'Invite by phone':inviteMethod==='link-code'?'Invitation link or code':'Send an invitation'}</h2><p className="muted">{inviteMethod?'Choose how to continue your invitation.':'Choose how you would like to invite someone to '+editing.name+'.'}</p></div><button className="close" type="button" aria-label="Close invitation options" onClick={()=>{setInviteModalOpen(false);setInviteMethod('')}}>×</button></div>
+       {!inviteMethod?<div className="invite-modal-options">
+        <button className="invite-option" type="button" onClick={()=>setInviteMethod('email')}><span><b>Email</b><small>Invite using an email address</small></span><span aria-hidden="true">→</span></button>
+        <button className="invite-option" type="button" onClick={()=>setInviteMethod('phone')}><span><b>Phone</b><small>Invite using a phone number</small></span><span className="coming-soon">Coming soon</span></button>
+        <button className="invite-option" type="button" onClick={()=>setInviteMethod('link-code')}><span><b>Invitation link or code</b><small>Share a link or code with a member</small></span><span className="coming-soon">Coming soon</span></button>
+       </div>:inviteMethod==='email'?<div className="invite-modal-content">
+        <label>Email address<input type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="jordan.lee@kitchentory.test" required/></label>
+        <p className="muted">The invitation will remain valid for seven days.</p>
+        <div className="household-form-actions"><button className="ghost" type="button" onClick={()=>{setInviteMethod('');setInvitationMessage('');setError('')}}>Back</button><button className="primary" type="button" disabled={busy} onClick={sendInvitation}>{busy?'Creating...':'Send email invite'}</button></div>
+       </div>:<div className="invite-modal-content">
+        <p className="muted">{inviteMethod==='phone'?'Phone invitations will be available when TC-15 is implemented.':'Invitation links and codes will be available when TC-16 is implemented.'}</p>
+        <div className="household-form-actions"><button className="ghost" type="button" onClick={()=>setInviteMethod('')}>Back</button><button className="primary" type="button" onClick={()=>setInviteModalOpen(false)}>Close</button></div>
+       </div>}
+      </div>
+     </div>}
     </section>
     <div className="household-member-fields edit-member-fields">{editNames.map((member,index)=><div className="editable-member-row" key={index}><label><span>Member {index+1}{index===0?' · Owner':''}</span><input value={member} onChange={e=>setEditNames(current=>current.map((value,i)=>i===index?e.target.value:value))} required readOnly={index===0}/></label>{index>0&&<button className="remove-member" type="button" aria-label={'Remove '+member} onClick={()=>setEditNames(current=>current.filter((_,i)=>i!==index))}>×</button>}</div>)}</div>
-    {editNames.length<20&&<button className="ghost add-household-member" type="button" onClick={()=>setEditNames(current=>[...current,''])}>＋ Add member</button>}
+
     {error&&<div className="error" role="alert">{error}</div>}
     <div className="household-form-actions"><button className="ghost" type="button" disabled={busy} onClick={()=>setEditing(null)}>Cancel</button><button className="primary" type="submit" disabled={busy}>{busy?'Saving...':'Save changes'}</button></div>
    </form>

@@ -3,7 +3,7 @@ import { createServer as createViteServer } from 'vite';
 import path from 'node:path';
 import { databaseStatus, getDatabaseRecipes } from './recipe-database.mjs';
 import { registerUser, authenticateUser, createPasswordResetToken, resetUserPassword } from './auth-database.mjs';
-import { createHousehold, getHouseholdsForOwner, updateHouseholdMembers } from './household-database.mjs';
+import { createHousehold, getHouseholdsForOwner, updateHouseholdMembers, deleteHousehold } from './household-database.mjs';
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
@@ -95,6 +95,22 @@ app.get('/api/households', (req, res) => {
   } catch (error) {
     console.error('[household] lookup failed:', error);
     return res.status(500).json({ success: false, error: 'Unable to load households.' });
+  }
+});
+
+app.delete('/api/households/:id', (req, res) => {
+  const householdId = Number(req.params.id);
+  const ownerUserId = Number(req.body?.ownerUserId);
+  if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId)) {
+    return res.status(400).json({ success: false, error: 'A valid household and owner are required.' });
+  }
+  try {
+    const result = deleteHousehold({ householdId, ownerUserId });
+    if (!result.success) return res.status(404).json(result);
+    return res.json({ success: true, message: 'Household deleted.', householdId });
+  } catch (error) {
+    console.error('[household] deletion failed:', error);
+    return res.status(500).json({ success: false, error: 'Unable to delete household.' });
   }
 });
 

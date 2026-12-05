@@ -256,6 +256,7 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
  const[memberEmails,setMemberEmails]=useState<string[]>([String(user.email||''), '', '']);
  const[ownerEmail,setOwnerEmail]=useState(String(user.email||''));
  const[editNames,setEditNames]=useState<string[]>([]);
+ const[pendingMemberRemoval,setPendingMemberRemoval]=useState<string|null>(null);
  const[inviteEmail,setInviteEmail]=useState('');
  const[invitePhone,setInvitePhone]=useState('');
  const[generatedInvitation,setGeneratedInvitation]=useState<any|null>(null);
@@ -424,11 +425,12 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
      </div>
     </div>}
     </section>
-    <div className="household-member-fields edit-member-fields">{editNames.map((member,index)=><div className="editable-member-row" key={index}><label><span>Member {index+1}{index===0?' · Owner':''}</span><input value={member} onChange={e=>setEditNames(current=>current.map((value,i)=>i===index?e.target.value:value))} required readOnly={index===0}/></label>{index>0&&<button className="remove-member" type="button" aria-label={'Remove '+member} onClick={()=>setEditNames(current=>current.filter((_,i)=>i!==index))}>×</button>}</div>)}</div>
+    <div className="household-member-fields edit-member-fields">{editNames.map((member,index)=><div className="editable-member-row" key={index}><label><span>Member {index+1}{index===0?' · Owner':''}</span><input value={member} onChange={e=>setEditNames(current=>current.map((value,i)=>i===index?e.target.value:value))} required readOnly={index===0}/></label>{index>0&&<button className="remove-member" type="button" aria-label={'Remove '+member} onClick={()=>setPendingMemberRemoval(member)}>×</button>}</div>)}</div>
 
     {error&&<div className="error" role="alert">{error}</div>}
     <div className="household-form-actions"><button className="ghost" type="button" disabled={busy} onClick={()=>setEditing(null)}>Cancel</button><button className="primary" type="submit" disabled={busy}>{busy?'Saving...':'Save changes'}</button></div>
    </form>
+   {pendingMemberRemoval&&<div className="modal-backdrop invite-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setPendingMemberRemoval(null)}}><section className="modal member-removal-confirm" role="alertdialog" aria-modal="true" aria-labelledby="remove-member-title" aria-describedby="remove-member-description"><div className="modal-head"><div><p className="eyebrow">CONFIRM MEMBER REMOVAL</p><h2 id="remove-member-title">Remove this member?</h2></div><button className="close" type="button" aria-label="Close confirmation" onClick={()=>setPendingMemberRemoval(null)}>×</button></div><p id="remove-member-description">Are you sure you want to remove <strong>{pendingMemberRemoval}</strong> from {editing.name}? They will no longer be listed as a member of this household.</p><div className="household-form-actions"><button className="ghost" type="button" onClick={()=>setPendingMemberRemoval(null)}>Cancel</button><button className="danger" type="button" onClick={()=>{setEditNames(current=>current.filter(member=>member!==pendingMemberRemoval));setPendingMemberRemoval(null)}}>Yes, remove member</button></div></section></div>}
   </section></div>}
  </div>;
 }

@@ -226,6 +226,22 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
   finally{setBusy(false);}
  };
  const changeCount=(value:string)=>{setCount(value);const n=Number(value);if(Number.isInteger(n)&&n>0&&n<=20)setNames(current=>Array.from({length:n},(_,i)=>current[i]||''));};
+ const removeHousehold=async(household:any)=>{
+  const confirmed=window.confirm('Delete "'+household.name+'"? This will permanently delete this household and its member list. This cannot be undone.');
+  if(!confirmed)return;
+  setError('');setBusy(true);
+  try{
+   const response=await fetch('/api/households/'+household.id,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({ownerUserId:user.id})});
+   const data=await response.json();if(!response.ok)throw new Error(data.error||'Unable to delete household.');
+   await loadHouseholds();
+   if(String(user.householdId)===String(household.id)){
+    const updated={...user,householdId:undefined,role:'member'};
+    localStorage.setItem('kt-user',JSON.stringify(updated));
+    onHouseholdCreated({id:null,name:'',members:[]});
+   }
+  }catch(err){setError(err instanceof Error?err.message:'Unable to delete household.')}
+  finally{setBusy(false)}
+ };
  const beginEdit=(household:any)=>{setEditing(household);setEditNames(household.members.map((member:any)=>member.name));setError('')};
  const saveMembers=async(e:React.FormEvent<HTMLFormElement>)=>{
   e.preventDefault();setError('');
@@ -245,7 +261,7 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
    <div className="account-profile"><div className="big-avatar">{user.name?.[0]||'?'}</div><div><h2>{user.name}</h2><p className="muted">{user.email}</p><span className="pill">{user.role||'member'} · {households.length} household{households.length===1?'':'s'}</span></div></div>
    <section className="account-household">
     <div className="account-section-heading"><div><p className="eyebrow">YOUR SPACES</p><h3>Your households</h3></div><button className="primary" type="button" onClick={()=>{setError('');setShowCreate(true)}}>＋ Create household</button></div>
-    {listError&&<div className="error" role="alert">{listError} <button type="button" className="text-button" onClick={loadHouseholds}>Retry</button></div>}{households.length===0?<div className="account-no-household"><div className="household-icon"><House size={23}/></div><div><h3>No households yet</h3><p className="muted">Create a household to organize your kitchen and share it with other members.</p></div></div>:<div className="household-list">{households.map(household=><article className="household-list-card" key={household.id}><div className="household-list-heading"><div><h3>{household.name}</h3><p className="muted">{household.members.length} member{household.members.length===1?'':'s'} · Created household</p></div><button className="ghost household-edit-button" type="button" onClick={()=>beginEdit(household)}>Edit members</button></div><div className="account-members">{household.members.map((member:any)=><div className="account-member" key={member.id}><span className="avatar">{member.name[0]}</span><span>{member.name}</span>{member.role==='owner'&&<span className="member-role">Owner</span>}</div>)}</div></article>)}</div>}
+    {listError&&<div className="error" role="alert">{listError} <button type="button" className="text-button" onClick={loadHouseholds}>Retry</button></div>}{households.length===0?<div className="account-no-household"><div className="household-icon"><House size={23}/></div><div><h3>No households yet</h3><p className="muted">Create a household to organize your kitchen and share it with other members.</p></div></div>:<div className="household-list">{households.map(household=><article className="household-list-card" key={household.id}><div className="household-list-heading"><div><h3>{household.name}</h3><p className="muted">{household.members.length} member{household.members.length===1?'':'s'} · Created household</p></div><div className="household-card-actions"><button className="ghost household-edit-button" type="button" disabled={busy} onClick={()=>beginEdit(household)}>Edit members</button><button className="danger household-delete-button" type="button" disabled={busy} onClick={()=>removeHousehold(household)}>Delete household</button></div></div><div className="account-members">{household.members.map((member:any)=><div className="account-member" key={member.id}><span className="avatar">{member.name[0]}</span><span>{member.name}</span>{member.role==='owner'&&<span className="member-role">Owner</span>}</div>)}</div></article>)}</div>}
    </section>
    <div className="account-actions"><button className="ghost wide" onClick={open}>Account settings</button><button className="danger wide" onClick={logout}>Log out</button></div>
   </section>

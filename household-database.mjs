@@ -137,8 +137,10 @@ export function createHousehold({ name, ownerUserId, ownerName, ownerEmail, memb
     return { success: false, error: 'The first member must be the household owner.' };
   }
 
-  const owner = database.prepare('SELECT id, name, email FROM users WHERE id = ? AND email = ?').get(ownerUserId, normalizedOwnerEmail);
-  if (!owner) return { success: false, error: 'The signed-in account could not be verified.' };
+  const owner = database.prepare('SELECT id, name FROM users WHERE id = ?').get(ownerUserId);
+  if (!owner || owner.name.trim().toLowerCase() !== normalizedOwnerName.toLowerCase()) {
+    return { success: false, error: 'The signed-in account could not be verified.' };
+  }
 
   const transaction = database.transaction(() => {
     const result = database.prepare('INSERT INTO households (name, owner_user_id) VALUES (?, ?)').run(normalizedName, ownerUserId);

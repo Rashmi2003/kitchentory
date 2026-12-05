@@ -222,7 +222,7 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
  const[invitePhone,setInvitePhone]=useState('');
  const[generatedInvitation,setGeneratedInvitation]=useState<any|null>(null);
  const[invitationMessage,setInvitationMessage]=useState('');
- const[inviteMethod,setInviteMethod]=useState<'email'|'phone'|'link-code'|''>('');
+ const[inviteMethod,setInviteMethod]=useState<'email'|'phone'|'link'|'code'|''>('');
  const[inviteModalOpen,setInviteModalOpen]=useState(false);
  const[invitations,setInvitations]=useState<any[]>([]);
  const[error,setError]=useState('');
@@ -343,7 +343,7 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
      {invitations.length>0&&<div className="household-invitation-list"><h4>Invitations</h4>{invitations.map(invitation=><div className="account-member" key={invitation.id}><span>{invitation.email||invitation.phone||'Shareable invitation'}</span><span className="member-role">{invitation.status}</span><small>Expires {new Date(invitation.expiresAt).toLocaleString()}</small></div>)}</div>}
      {inviteModalOpen&&<div className="modal-backdrop invite-modal-backdrop" role="presentation" onClick={e=>{if(e.target===e.currentTarget){setInviteModalOpen(false);setInviteMethod('')}}}>
       <div className="modal invite-method-modal" role="dialog" aria-modal="true" aria-labelledby="invite-modal-title">
-       <div className="modal-head"><div><p className="eyebrow">HOUSEHOLD INVITATION</p><h2 id="invite-modal-title">{inviteMethod==='email'?'Invite by email':inviteMethod==='phone'?'Invite by phone':inviteMethod==='link-code'?'Invitation link or code':'Send an invitation'}</h2><p className="muted">{inviteMethod?'Choose how to continue your invitation.':'Choose how you would like to invite someone to '+editing.name+'.'}</p></div><button className="close" type="button" aria-label="Close invitation options" onClick={()=>{setInviteModalOpen(false);setInviteMethod('')}}>×</button></div>
+       <div className="modal-head"><div><p className="eyebrow">HOUSEHOLD INVITATION</p><h2 id="invite-modal-title">{inviteMethod==='email'?'Invite by email':inviteMethod==='phone'?'Invite by phone':inviteMethod==='link'?'Invitation link':inviteMethod==='code'?'Invitation code':'Send an invitation'}</h2><p className="muted">{inviteMethod?'Choose how to continue your invitation.':'Choose how you would like to invite someone to '+editing.name+'.'}</p></div><button className="close" type="button" aria-label="Close invitation options" onClick={()=>{setInviteModalOpen(false);setInviteMethod('')}}>×</button></div>
        {!inviteMethod?<div className="invite-modal-options">
         <button className="invite-option" type="button" onClick={()=>setInviteMethod('email')}><span><b>Email</b><small>Invite using an email address</small></span><span aria-hidden="true">→</span></button>
         <button className="invite-option" type="button" onClick={()=>setInviteMethod('phone')}><span><b>Phone</b><small>Invite using a phone number</small></span><span aria-hidden="true">→</span></button>

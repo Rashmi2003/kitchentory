@@ -6,3 +6,54 @@
 
 /* Registration form feedback and mode switch */
 .success{color:#246b45;background:#edf7ef;border:1px solid #cce8d3;border-radius:8px;padding:10px 12px;font-size:14px}.auth-switch{text-align:center;margin-top:18px}.text-button{border:0;background:none;color:#356b54;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:0}.login-card button:disabled{opacity:.65;cursor:wait}
+
+
+/* Account page and household creation dialog */
+.account-page{max-width:900px;padding-top:34px}
+.account-card{max-width:none;padding:30px}
+.account-profile{display:flex;align-items:center;gap:20px;padding-bottom:26px;border-bottom:1px solid #edf0eb}
+.account-profile h2{margin:0 0 5px;font-size:25px}
+.account-profile .muted{margin:0 0 10px}
+.account-household{margin:26px 0 10px}
+.account-no-household{display:flex;align-items:flex-start;gap:18px;padding:22px;border:1px solid #e5ebe3;border-radius:14px;background:#fbfcf9}
+.household-icon{flex:0 0 48px;width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:#edf4e8;color:#356b54}
+.account-no-household h3{margin:1px 0 5px;font-size:18px}
+.account-no-household p{margin:0 0 15px;line-height:1.55;max-width:520px}
+.account-section-heading,.household-form-section{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.account-section-heading h3,.household-form-section h3{margin:0}
+.household-count{display:inline-flex;align-items:center;border-radius:30px;padding:6px 11px;background:#edf2ec;color:#52685a;font-size:12px;font-weight:600;white-space:nowrap}
+.account-members{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
+.account-member{display:flex;align-items:center;gap:10px;border:1px solid #e6ebe4;border-radius:11px;padding:11px 13px}
+.account-actions{display:flex;gap:12px;border-top:1px solid #edf0eb;padding-top:20px;margin-top:26px}
+.account-actions .wide{margin:0}
+.account-actions .ghost{background:#edf2ec;color:#365244}
+.household-modal{width:min(620px,100%);padding:28px}
+.household-modal .modal-head{align-items:flex-start;margin-bottom:20px}
+.household-modal .modal-head h2{font-family:'Playfair Display';font-size:27px;margin:3px 0 5px}
+.household-modal .modal-head p{margin:0}
+.household-form{display:grid;gap:15px}
+.household-form label{display:grid;gap:7px;font-weight:600;color:#35483d}
+.household-form label>span{font-size:13px}
+.household-form input{width:100%;min-width:0;border:1px solid #dfe6de;border-radius:9px;padding:11px 12px;background:#fff;color:#26352e;outline:none;transition:border-color .15s,box-shadow .15s}
+.household-form input:focus{border-color:#6f9b7e;box-shadow:0 0 0 3px #356b5418}
+.household-form input[readonly]{background:#f5f7f3;color:#78857c}
+.household-form-section{padding-top:5px}
+.household-form-section h3{font-size:16px}
+.household-form-section p{font-size:13px;margin:4px 0 0}
+.household-member-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px;background:#f8faf6;border:1px solid #e8eee6;border-radius:12px}
+.household-form-actions{display:flex;justify-content:flex-end;gap:10px;padding-top:5px}
+.household-form-actions button{min-width:120px}
+.household-form-actions .ghost{background:#edf2ec;color:#365244}
+.household-modal .error{margin:0}
+@media(max-width:600px){
+ .account-page{padding:16px 14px 96px}
+ .account-card{padding:20px}
+ .account-profile{align-items:flex-start;gap:14px}
+ .account-profile .big-avatar{width:58px;height:58px;flex:0 0 58px}
+ .account-profile h2{font-size:21px}
+ .account-no-household{padding:16px;gap:12px}
+ .account-members,.household-member-fields{grid-template-columns:1fr}
+ .account-actions{flex-direction:column}
+ .household-modal{padding:20px}
+ .household-modal .modal-head h2{font-size:23px}
+}

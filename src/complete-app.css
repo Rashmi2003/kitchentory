@@ -81,3 +81,7 @@
  .household-list-heading{align-items:flex-start;flex-direction:column}
  .household-edit-button{width:100%}
 }
+
+.household-card-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.household-delete-button{white-space:nowrap}
+@media(max-width:600px){.household-card-actions{width:100%;flex-direction:column;align-items:stretch}.household-card-actions button{width:100%}}

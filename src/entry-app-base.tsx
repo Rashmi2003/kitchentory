@@ -220,6 +220,7 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
  const[editNames,setEditNames]=useState<string[]>([]);
  const[inviteEmail,setInviteEmail]=useState('');
  const[invitationMessage,setInvitationMessage]=useState('');
+ const[inviteMethod,setInviteMethod]=useState<'email'|'phone'|'link-code'|''>('');
  const[invitations,setInvitations]=useState<any[]>([]);
  const[error,setError]=useState('');
  const[listError,setListError]=useState('');
@@ -269,7 +270,7 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
  };
  const beginEdit=async(household:any)=>{
   setEditing(household);setEditNames(household.members.map((member:any)=>member.name));setError('');
-  setInviteEmail('');setInvitationMessage('');setInvitations([]);
+  setInviteEmail('');setInvitationMessage('');setInvitations([]);setInviteMethod('');
   try{const response=await fetch('/api/households/'+household.id+'/invitations?ownerUserId='+encodeURIComponent(String(user.id)));const data=await response.json();if(response.ok&&data.success)setInvitations(data.invitations||[])}catch{}
  };
  const sendInvitation=async()=>{
@@ -322,11 +323,22 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
    <div className="modal-head"><div><p className="eyebrow">HOUSEHOLD SETTINGS</p><h2 id="edit-household-title">Edit members</h2><p className="muted">Update who belongs to {editing.name}.</p></div><button className="close" type="button" aria-label="Close" onClick={()=>setEditing(null)}>×</button></div>
    <form className="household-form" onSubmit={saveMembers}>
     <section className="household-invitation-panel">
-     <div><h3>Invite a member by email</h3><p className="muted">Create a pending invitation that is valid for seven days.</p></div>
-     <div className="household-invite-form">
-      <label>Email address<input type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="jordan.lee@kitchentory.test" required/></label>
-      <button className="primary" type="button" disabled={busy} onClick={sendInvitation}>{busy?'Creating...':'Send invitation'}</button>
-     </div>
+     {!inviteMethod?<div className="invite-method-picker">
+      <div><h3>Invite a member</h3><p className="muted">Choose how you want to invite someone to {editing.name}.</p></div>
+      <button className="primary" type="button" onClick={()=>setInviteMethod('email')}>Email</button>
+      <button className="ghost" type="button" onClick={()=>setInviteMethod('phone')}>Phone <span className="coming-soon">Coming soon</span></button>
+      <button className="ghost" type="button" onClick={()=>setInviteMethod('link-code')}>Invitation link or code <span className="coming-soon">Coming soon</span></button>
+     </div>:inviteMethod==='email'?<>
+      <div className="invite-method-heading"><div><h3>Email invitation</h3><p className="muted">Create a pending invitation that is valid for seven days.</p></div><button className="text-button" type="button" onClick={()=>{setInviteMethod('');setInvitationMessage('');setError('')}}>Change method</button></div>
+      <div className="household-invite-form">
+       <label>Email address<input type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="jordan.lee@kitchentory.test" required/></label>
+       <button className="primary" type="button" disabled={busy} onClick={sendInvitation}>{busy?'Creating...':'Send email invitation'}</button>
+      </div>
+     </>:<div className="invite-method-coming-soon">
+      <h3>{inviteMethod==='phone'?'Phone invitation':'Invitation link or code'}</h3>
+      <p className="muted">{inviteMethod==='phone'?'Phone invitations will be available when TC-15 is implemented.':'Invitation links and codes will be available when TC-16 is implemented.'}</p>
+      <button className="text-button" type="button" onClick={()=>setInviteMethod('')}>← Back to invitation methods</button>
+     </div>}
      {invitationMessage&&<div className="success" role="status">{invitationMessage}</div>}
      {invitations.length>0&&<div className="household-invitation-list"><h4>Invitations</h4>{invitations.map(invitation=><div className="account-member" key={invitation.id}><span>{invitation.email}</span><span className="member-role">{invitation.status}</span><small>Expires {new Date(invitation.expiresAt).toLocaleString()}</small></div>)}</div>}
     </section>

@@ -90,3 +90,35 @@
 .settings-household-context{margin:8px 0 18px;padding:10px 12px;border-radius:9px;background:#f4f7f1;font-size:13px;line-height:1.5}
 .modal select{display:block;width:100%;margin-top:7px;padding:11px 12px;border:1px solid #dfe6de;border-radius:9px;background:#fff;color:#26352e;font:inherit}
 .modal select:focus{outline:none;border-color:#6f9b7e;box-shadow:0 0 0 3px #356b5418}
+
+/* Household creation: keep every member on its own full-width row. */
+.household-member-fields{
+ display:grid;
+ grid-template-columns:minmax(0,1fr);
+ gap:16px;
+ padding:18px;
+}
+.household-member-entry{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ align-items:end;
+ gap:16px;
+ padding:0 0 16px;
+ border-bottom:1px solid #e6ece4;
+}
+.household-member-entry:last-child{
+ padding-bottom:0;
+ border-bottom:0;
+}
+.household-member-entry label{
+ min-width:0;
+ gap:8px;
+}
+.household-member-entry input{
+ box-sizing:border-box;
+ min-height:46px;
+}
+@media(max-width:600px){
+ .household-member-fields{gap:14px;padding:14px}
+ .household-member-entry{grid-template-columns:minmax(0,1fr);gap:12px;padding-bottom:14px}
+}

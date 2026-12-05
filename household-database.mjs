@@ -43,6 +43,14 @@ export function initializeHouseholdSchema(db) {
       status TEXT NOT NULL DEFAULT 'active',
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      household_id INTEGER REFERENCES households(id) ON DELETE CASCADE,
+      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      endpoint TEXT NOT NULL UNIQUE,
+      subscription_json TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
   `);
 }
 
@@ -483,4 +491,23 @@ export function deleteHousehold({ householdId, ownerUserId }) {
   });
   transaction();
   return { success: true, householdId, name: household.name };
+}
+
+export function savePushSubscription({ householdId, userId, subscription }) {
+  const endpoint = typeof subscription?.endpoint === 'string' ? subscription.endpoint : '';
+  if (!endpoint) return { success: false, error: 'A valid push subscription is required.' };
+  database.prepare(`
+    INSERT INTO push_subscriptions (household_id, user_id, endpoint, subscription_json)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(endpoint) DO UPDATE SET household_id = excluded.household_id, user_id = excluded.user_id, subscription_json = excluded.subscription_json
+  `).run(Number.isInteger(householdId) ? householdId : null, Number.isInteger(userId) ? userId : null, endpoint, JSON.stringify(subscription));
+  return { success: true };
+}
+
+export function getPushSubscriptions(householdId) {
+  return database.prepare('SELECT id, endpoint, subscription_json AS subscriptionJson FROM push_subscriptions WHERE household_id = ?').all(householdId);
+}
+
+export function removePushSubscription(endpoint) {
+  database.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(endpoint);
 }

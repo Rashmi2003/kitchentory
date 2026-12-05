@@ -1,13 +1,18 @@
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'node:path';
+import webpush from 'web-push';
 import { createManualRecipe, databaseStatus, deleteManualRecipe, getDatabaseRecipes, getManualRecipes, updateManualRecipe } from './recipe-database.mjs';
 import { registerUser, authenticateUser, createPasswordResetToken, resetUserPassword } from './auth-database.mjs';
-import { createHousehold, getHouseholdsForOwner, updateHouseholdMembers, deleteHousehold, updateHouseholdPreferences, createHouseholdInvitation, getHouseholdInvitations, getHouseholdInvitationByToken, acceptHouseholdInvitation } from './household-database.mjs';
+import { createHousehold, getHouseholdsForOwner, updateHouseholdMembers, deleteHousehold, updateHouseholdPreferences, createHouseholdInvitation, getHouseholdInvitations, getHouseholdInvitationByToken, acceptHouseholdInvitation, savePushSubscription, getPushSubscriptions, removePushSubscription } from './household-database.mjs';
 
 const app = express();
 app.use(express.json({ limit: '4mb' }));
 let requestNumber = 0;
+const vapidPublicKey = process.env.VAPID_PUBLIC_KEY || '';
+const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY || '';
+const pushConfigured = Boolean(vapidPublicKey && vapidPrivateKey && process.env.VAPID_SUBJECT);
+if (pushConfigured) webpush.setVapidDetails(process.env.VAPID_SUBJECT, vapidPublicKey, vapidPrivateKey);
 
 const errorCode = (message) => String(message || 'Request failed')
   .toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'api_error';
@@ -36,6 +41,33 @@ app.use((req, res, next) => {
 });
 
 app.get(['/health', '/api/health'], (req, res) => res.json({ status: 'ok' }));
+
+app.get('/api/push/vapid-public-key', (req, res) => {
+  if (!pushConfigured) return res.status(503).json({ error: 'Push notifications are not configured on this server.', code: 'push_not_configured' });
+  return res.json({ publicKey: vapidPublicKey });
+});
+
+app.post('/api/push/subscribe', (req, res) => {
+  if (!pushConfigured) return res.status(503).json({ error: 'Push notifications are not configured on this server.', code: 'push_not_configured' });
+  const result = savePushSubscription({ householdId: Number(req.body?.householdId), userId: Number(req.body?.userId), subscription: req.body?.subscription });
+  if (!result.success) return res.status(400).json({ error: result.error, code: 'invalid_push_subscription' });
+  return res.json(result);
+});
+
+app.post('/api/push/notify-expiring', async (req, res) => {
+  if (!pushConfigured) return res.status(503).json({ error: 'Push notifications are not configured on this server.', code: 'push_not_configured' });
+  const householdId = Number(req.body?.householdId);
+  const products = Array.isArray(req.body?.products) ? req.body.products : [];
+  const expiring = products.filter(product => product?.name && product?.expirationDate && Number(product.daysUntilExpiration) >= 0 && Number(product.daysUntilExpiration) <= 2);
+  if (!Number.isInteger(householdId) || !expiring.length) return res.json({ success: true, sent: 0 });
+  const notification = JSON.stringify({ title: 'Kitchentory expiration alert', body: expiring.map(product => `${product.name} expires ${product.expirationDate} (${product.daysUntilExpiration === 0 ? 'today' : `${product.daysUntilExpiration} days left`})`).join('; '), url: '/' });
+  let sent = 0;
+  for (const row of getPushSubscriptions(householdId)) {
+    try { await webpush.sendNotification(JSON.parse(row.subscriptionJson), notification); sent += 1; }
+    catch (error) { if (error?.statusCode === 404 || error?.statusCode === 410) removePushSubscription(row.endpoint); }
+  }
+  return res.json({ success: true, sent });
+});
 
 app.post('/api/auth/register', (req, res) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';

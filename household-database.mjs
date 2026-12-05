@@ -239,14 +239,14 @@ export function createHouseholdInvitation({ householdId, ownerUserId, method, em
   const allowedMethods = new Set(['email', 'phone', 'link', 'code']);
   const normalizedMethod = allowedMethods.has(method) ? method : '';
   const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-  const normalizedPhone = typeof phone === 'string' ? phone.replace(/[\\s()-]/g, '') : '';
+  const normalizedPhone = typeof phone === 'string' ? phone.replace(/[\s()-]/g, '') : '';
   if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId) || !normalizedMethod) {
     return { success: false, error: 'A valid household, owner, and invitation method are required.' };
   }
-  if (normalizedMethod === 'email' && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+  if (normalizedMethod === 'email' && !/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(normalizedEmail)) {
     return { success: false, error: 'Enter a valid email address.' };
   }
-  if (normalizedMethod === 'phone' && !/^\\+?[1-9]\\d{7,14}$/.test(normalizedPhone)) {
+  if (normalizedMethod === 'phone' && !/^\+?[1-9]\d{7,14}$/.test(normalizedPhone)) {
     return { success: false, error: 'Enter a valid phone number, including country code if needed.' };
   }
   const household = database.prepare('SELECT id, name FROM households WHERE id = ? AND owner_user_id = ?').get(householdId, ownerUserId);

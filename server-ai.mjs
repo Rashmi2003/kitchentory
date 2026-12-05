@@ -47,6 +47,21 @@ app.post('/api/auth/register', (req, res) => {
   }
 });
 
+app.post('/api/auth/recovery', (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    return res.status(400).json({ success: false, error: 'Enter a valid email address.' });
+  }
+
+  // Keep the response identical for registered and unregistered addresses
+  // so this endpoint does not reveal which email addresses have accounts.
+  return res.json({
+    success: true,
+    message: 'If an account exists for this email, recovery instructions would be sent. Email delivery is not configured yet, so contact the application administrator to reset your password.'
+  });
+});
+
 app.get('/api/recipes/status', (req, res) => {
   const status = databaseStatus();
   res.status(status.available ? 200 : 503).json(status.available ? status : { error: 'database_unavailable', message: 'Recipe database unavailable.' });

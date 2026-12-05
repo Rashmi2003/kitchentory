@@ -3,8 +3,50 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { randomBytes } from 'node:crypto';
 
-const databasePath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'data', 'kitchentory_app.sqlite');
+const databasePath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'data', 'kitchentory_household.sqlite');
 const database = new Database(databasePath);
+
+export function initializeHouseholdSchema(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      password_hash TEXT NOT NULL DEFAULT '',
+      password_salt TEXT NOT NULL DEFAULT '',
+      role TEXT NOT NULL DEFAULT 'member',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS households (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      owner_user_id INTEGER NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS household_members (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+      user_id INTEGER REFERENCES users(id),
+      name TEXT NOT NULL,
+      email TEXT,
+      role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS inventory_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      household_id INTEGER REFERENCES households(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      quantity REAL NOT NULL DEFAULT 0,
+      quantity_unit TEXT,
+      expiration TEXT,
+      location TEXT,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+}
+
+initializeHouseholdSchema(database);
 
 database.exec(`
   CREATE TABLE IF NOT EXISTS households (

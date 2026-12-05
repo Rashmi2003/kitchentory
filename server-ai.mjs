@@ -9,7 +9,33 @@ const app = express();
 app.use(express.json({ limit: '1mb' }));
 let requestNumber = 0;
 
-app.get('/health', (req, res) => res.json({ status: 'ok' }));
+const errorCode = (message) => String(message || 'Request failed')
+  .toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'api_error';
+const safeRequestPath = (value) => String(value || '').replace(/(\/invitations\/)[^/]+/g, '$1[redacted]').split('?')[0];
+
+// Keep all API errors machine-readable while preserving readable messages for
+// the UI, including errors returned by older route handlers.
+app.use((req, res, next) => {
+  if (req.path.startsWith('/api')) {
+    const json = res.json.bind(res);
+    res.json = (body) => {
+      if (res.statusCode >= 400) {
+        const message = body?.message || (body?.error && !/^[a-z0-9_]+$/.test(String(body.error)) ? body.error : null) || 'Request failed.';
+        return json({ error: String(message), code: body?.code || (body?.error && /^[a-z0-9_]+$/.test(String(body.error)) ? body.error : errorCode(message)) });
+      }
+      return json(body);
+    };
+  }
+  next();
+});
+
+app.use((req, res, next) => {
+  if (!req.path.startsWith('/api')) return next();
+  res.on('finish', () => console.info(`[api] ${req.method} ${safeRequestPath(req.originalUrl)} -> ${res.statusCode}`));
+  next();
+});
+
+app.get(['/health', '/api/health'], (req, res) => res.json({ status: 'ok' }));
 
 app.post('/api/auth/register', (req, res) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
@@ -258,9 +284,12 @@ app.post('/api/recipes/manual', (req, res) => {
   const title = String(req.body?.title || '').trim();
   const ingredients = Array.isArray(req.body?.ingredients) ? req.body.ingredients.map(String).map(value => value.trim()).filter(Boolean) : [];
   const instructions = Array.isArray(req.body?.instructions) ? req.body.instructions.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const dietary = Array.isArray(req.body?.dietary) ? req.body.dietary.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const allergens = Array.isArray(req.body?.allergens) ? req.body.allergens.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const equipment = Array.isArray(req.body?.equipment) ? req.body.equipment.map(String).map(value => value.trim()).filter(Boolean) : [];
   if (!title) return res.status(400).json({ error: 'title_required', message: 'Recipe title is missing.' });
   if (!instructions.length) return res.status(400).json({ error: 'instructions_required', message: 'Add at least one instruction before saving.' });
-  try { return res.status(201).json({ recipe: createManualRecipe({ title, ingredients, instructions }) }); } catch { return res.status(503).json({ error: 'database_unavailable', message: 'Recipe database unavailable.' }); }
+  try { return res.status(201).json({ recipe: createManualRecipe({ title, ingredients, instructions, dietary, allergens, equipment }) }); } catch { return res.status(503).json({ error: 'database_unavailable', message: 'Recipe database unavailable.' }); }
 });
 
 app.delete('/api/recipes/manual/:id', (req, res) => {
@@ -275,6 +304,16 @@ app.post(['/api/recipes/recommendations', '/api/generate-recipes'], (req, res) =
   if (result.error) return res.status(503).json({ error: result.error, message: 'Recipe database unavailable.' });
   console.log(`[recipe-database] request=${requestNumber} inventory=${inventory.length} selected=${selectedIngredients.length} results=${result.recipes.length}`);
   return res.json({ source: 'sqlite', recipes: result.recipes, notice: result.recipes.length ? 'Kitchentory recipe database recommendations.' : 'No matching recipes found for these ingredients and filters.' });
+});
+
+// API misses must never fall through to the SPA HTML document.
+app.use('/api', (req, res) => res.status(404).json({ error: 'API endpoint not found.', code: 'api_not_found' }));
+
+// Ensure unexpected API failures are JSON as well.
+app.use((error, req, res, next) => {
+  if (!req.path.startsWith('/api')) return next(error);
+  console.error(`[api] ${req.method} ${safeRequestPath(req.originalUrl)} failed: ${error?.message || 'unknown error'}`);
+  return res.status(500).json({ error: 'The API request could not be completed.', code: 'api_internal_error' });
 });
 
 if (process.env.NODE_ENV === 'production') {

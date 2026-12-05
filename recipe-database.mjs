@@ -60,7 +60,7 @@ export function getDatabaseRecipes(payload = {}) {
 
 export const recipeDatabasePath = databasePath;
 
-export function createManualRecipe({ title, ingredients, instructions }) {
+export function createManualRecipe({ title, ingredients, instructions, dietary = [], allergens = [], equipment = [] }) {
   if (!database) throw new Error('Recipe database unavailable.');
   const id = `manual-${crypto.randomUUID()}`;
   const sourceUrl = `local://manual/${id}`;
@@ -70,6 +70,12 @@ export function createManualRecipe({ title, ingredients, instructions }) {
     ingredients.forEach((name, index) => ingredientInsert.run(id, index + 1, name, 'As needed'));
     const instructionInsert = database.prepare('INSERT INTO recipe_instructions (recipe_id,position,instruction) VALUES (?,?,?)');
     instructions.forEach((instruction, index) => instructionInsert.run(id, index + 1, instruction));
+    const dietaryInsert = database.prepare('INSERT INTO recipe_dietary (recipe_id,label) VALUES (?,?)');
+    dietary.forEach(label => dietaryInsert.run(id, label));
+    const allergenInsert = database.prepare('INSERT INTO recipe_allergens (recipe_id,label) VALUES (?,?)');
+    allergens.forEach(label => allergenInsert.run(id, label));
+    const equipmentInsert = database.prepare('INSERT INTO recipe_equipment (recipe_id,label) VALUES (?,?)');
+    equipment.forEach(label => equipmentInsert.run(id, label));
   });
   insert();
   return rowsForRecipe(database.prepare('SELECT * FROM recipes WHERE id = ?').get(id));

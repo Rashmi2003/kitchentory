@@ -60,12 +60,12 @@ export function getDatabaseRecipes(payload = {}) {
 
 export const recipeDatabasePath = databasePath;
 
-export function createManualRecipe({ title, ingredients, instructions, dietary = [], allergens = [], equipment = [] }) {
+export function createManualRecipe({ title, ingredients, instructions, dietary = [], allergens = [], equipment = [], image = '' }) {
   if (!database) throw new Error('Recipe database unavailable.');
   const id = `manual-${crypto.randomUUID()}`;
   const sourceUrl = `local://manual/${id}`;
   const insert = database.transaction(() => {
-    database.prepare('INSERT INTO recipes (id,title,description,cuisine,image_url,servings,prep_minutes,cook_minutes,total_minutes,source_name,source_url) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(id, title, 'Manual recipe created from your inventory.', 'Manual', '', 1, 0, 0, 0, 'Kitchentory manual recipe', sourceUrl);
+    database.prepare('INSERT INTO recipes (id,title,description,cuisine,image_url,servings,prep_minutes,cook_minutes,total_minutes,source_name,source_url) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(id, title, 'Manual recipe created from your inventory.', 'Manual', image, 1, 0, 0, 0, 'Kitchentory manual recipe', sourceUrl);
     const ingredientInsert = database.prepare('INSERT INTO recipe_ingredients (recipe_id,position,name,quantity) VALUES (?,?,?,?)');
     ingredients.forEach((name, index) => ingredientInsert.run(id, index + 1, name, 'As needed'));
     const instructionInsert = database.prepare('INSERT INTO recipe_instructions (recipe_id,position,instruction) VALUES (?,?,?)');
@@ -86,12 +86,13 @@ export function getManualRecipes() {
   return database.prepare("SELECT * FROM recipes WHERE source_name = 'Kitchentory manual recipe' ORDER BY rowid DESC").all().map(rowsForRecipe);
 }
 
-export function updateManualRecipe({ id, title, ingredients, instructions, dietary = [], allergens = [], equipment = [] }) {
+export function updateManualRecipe({ id, title, ingredients, instructions, dietary = [], allergens = [], equipment = [], image }) {
   if (!database) throw new Error('Recipe database unavailable.');
   const update = database.transaction(() => {
     const existing = database.prepare("SELECT id FROM recipes WHERE id = ? AND source_name = 'Kitchentory manual recipe'").get(id);
     if (!existing) return false;
-    database.prepare('UPDATE recipes SET title = ? WHERE id = ?').run(title, id);
+    if (typeof image === 'string') database.prepare('UPDATE recipes SET title = ?, image_url = ? WHERE id = ?').run(title, image, id);
+    else database.prepare('UPDATE recipes SET title = ? WHERE id = ?').run(title, id);
     for (const table of ['recipe_ingredients', 'recipe_instructions', 'recipe_dietary', 'recipe_allergens', 'recipe_equipment']) {
       database.prepare(`DELETE FROM ${table} WHERE recipe_id = ?`).run(id);
     }

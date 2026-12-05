@@ -6,7 +6,7 @@ import { registerUser, authenticateUser, createPasswordResetToken, resetUserPass
 import { createHousehold, getHouseholdsForOwner, updateHouseholdMembers, deleteHousehold, updateHouseholdPreferences, createHouseholdInvitation, getHouseholdInvitations, getHouseholdInvitationByToken, acceptHouseholdInvitation } from './household-database.mjs';
 
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '4mb' }));
 let requestNumber = 0;
 
 const errorCode = (message) => String(message || 'Request failed')
@@ -287,9 +287,10 @@ app.post('/api/recipes/manual', (req, res) => {
   const dietary = Array.isArray(req.body?.dietary) ? req.body.dietary.map(String).map(value => value.trim()).filter(Boolean) : [];
   const allergens = Array.isArray(req.body?.allergens) ? req.body.allergens.map(String).map(value => value.trim()).filter(Boolean) : [];
   const equipment = Array.isArray(req.body?.equipment) ? req.body.equipment.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const image = typeof req.body?.image === 'string' && req.body.image.startsWith('data:image/') ? req.body.image : '';
   if (!title) return res.status(400).json({ error: 'title_required', message: 'Recipe title is missing.' });
   if (!instructions.length) return res.status(400).json({ error: 'instructions_required', message: 'Add at least one instruction before saving.' });
-  try { return res.status(201).json({ recipe: createManualRecipe({ title, ingredients, instructions, dietary, allergens, equipment }) }); } catch { return res.status(503).json({ error: 'database_unavailable', message: 'Recipe database unavailable.' }); }
+  try { return res.status(201).json({ recipe: createManualRecipe({ title, ingredients, instructions, dietary, allergens, equipment, image }) }); } catch { return res.status(503).json({ error: 'database_unavailable', message: 'Recipe database unavailable.' }); }
 });
 
 app.put('/api/recipes/manual/:id', (req, res) => {
@@ -299,10 +300,11 @@ app.put('/api/recipes/manual/:id', (req, res) => {
   const dietary = Array.isArray(req.body?.dietary) ? req.body.dietary.map(String).map(value => value.trim()).filter(Boolean) : [];
   const allergens = Array.isArray(req.body?.allergens) ? req.body.allergens.map(String).map(value => value.trim()).filter(Boolean) : [];
   const equipment = Array.isArray(req.body?.equipment) ? req.body.equipment.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const image = typeof req.body?.image === 'string' && req.body.image.startsWith('data:image/') ? req.body.image : undefined;
   if (!title) return res.status(400).json({ error: 'Recipe title is missing.', code: 'title_required' });
   if (!instructions.length) return res.status(400).json({ error: 'Add at least one instruction before saving.', code: 'instructions_required' });
   try {
-    const recipe = updateManualRecipe({ id: req.params.id, title, ingredients, instructions, dietary, allergens, equipment });
+    const recipe = updateManualRecipe({ id: req.params.id, title, ingredients, instructions, dietary, allergens, equipment, image });
     if (!recipe) return res.status(404).json({ error: 'Manual recipe not found.', code: 'manual_recipe_not_found' });
     return res.json({ recipe });
   } catch { return res.status(503).json({ error: 'Recipe database unavailable.', code: 'database_unavailable' }); }

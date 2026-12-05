@@ -274,7 +274,7 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
  };
  const sendInvitation=async()=>{
   setError('');setInvitationMessage('');
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(inviteEmail.trim()))return setError('Enter a valid email address.');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail.trim()))return setError('Enter a valid email address.');
   setBusy(true);
   try{
    const response=await fetch('/api/households/'+editing.id+'/invitations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ownerUserId:user.id,email:inviteEmail.trim()})});

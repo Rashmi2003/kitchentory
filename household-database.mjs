@@ -304,7 +304,7 @@ export function getHouseholdInvitationByToken(token) {
 export function acceptHouseholdInvitation({ token, email, name, now = new Date() }) {
   const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
   const normalizedName = typeof name === 'string' ? name.trim() : '';
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail) || !normalizedName) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || !normalizedName) {
     return { success: false, error: 'Log in or create an account before accepting this invitation.' };
   }
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return { success: false, error: 'This invitation link is invalid.' };

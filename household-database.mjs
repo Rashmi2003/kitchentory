@@ -14,15 +14,32 @@ database.exec(`
   );
 `);
 
-// Upgrade databases created by the earlier one-household-per-owner schema.
-const uniqueOwnerIndex = database.prepare('PRAGMA index_list(households)').all()
-  .filter(index => index.unique)
-  .some(index => database.prepare(`PRAGMA index_info("${index.name}")`).all().some(column => column.name === 'owner_user_id'));
+// Upgrade older databases that enforced one household per owner.
+// Copy members into a temporary table, rebuild both tables, then restore the members.
+const householdIndexes = database.prepare('PRAGMA index_list(households)').all();
+const hasUniqueOwner = householdIndexes.some(index => {
+  if (!index.unique) return false;
+  const columns = database.prepare(`PRAGMA index_info("${index.name}")`).all();
+  return columns.length === 1 && columns[0].name === 'owner_user_id';
+});
 
-if (uniqueOwnerIndex) {
+if (hasUniqueOwner) {
   database.pragma('foreign_keys = OFF');
   database.exec(`
-    BEGIN;
+    BEGIN IMMEDIATE;
+    CREATE TABLE household_members_backup (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      user_id INTEGER,
+      name TEXT NOT NULL,
+      email TEXT,
+      role TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    INSERT INTO household_members_backup
+      SELECT id, household_id, user_id, name, email, role, created_at FROM household_members;
+
+    DROP TABLE household_members;
     CREATE TABLE households_new (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -31,40 +48,25 @@ if (uniqueOwnerIndex) {
     );
     INSERT INTO households_new (id, name, owner_user_id, created_at)
       SELECT id, name, owner_user_id, created_at FROM households;
+    DROP TABLE households;
+    ALTER TABLE households_new RENAME TO households;
 
-    CREATE TABLE household_members_new (
+    CREATE TABLE household_members (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      household_id INTEGER NOT NULL REFERENCES households_new(id) ON DELETE CASCADE,
+      household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
       user_id INTEGER REFERENCES users(id),
       name TEXT NOT NULL,
       email TEXT,
       role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
-    INSERT INTO household_members_new (id, household_id, user_id, name, email, role, created_at)
-      SELECT id, household_id, user_id, name, email, role, created_at FROM household_members;
-
-    DROP TABLE household_members;
-    DROP TABLE households;
-    ALTER TABLE households_new RENAME TO households;
-    ALTER TABLE household_members_new RENAME TO household_members;
+    INSERT INTO household_members (id, household_id, user_id, name, email, role, created_at)
+      SELECT id, household_id, user_id, name, email, role, created_at FROM household_members_backup;
+    DROP TABLE household_members_backup;
     COMMIT;
   `);
   database.pragma('foreign_keys = ON');
 }
-
-database.exec(`
-  CREATE TABLE IF NOT EXISTS household_members (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
-    user_id INTEGER REFERENCES users(id),
-    name TEXT NOT NULL,
-    email TEXT,
-    role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE INDEX IF NOT EXISTS idx_household_members_household_id ON household_members(household_id);
-`);
 
 function normalizeNames(memberNames) {
   return Array.isArray(memberNames)

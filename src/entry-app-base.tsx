@@ -46,7 +46,7 @@ function App(){
 }
 
 function Login({onLogin}:{onLogin:(u:any)=>void}){
- const[mode,setMode]=useState<'login'|'register'>('login');
+ const[mode,setMode]=useState<'login'|'register'|'recovery'>('login');
  const[name,setName]=useState('');
  const[email,setEmail]=useState('alex.rivera@kitchentory.test');
  const[password,setPassword]=useState('Kitchen@131Test!');
@@ -57,6 +57,21 @@ function Login({onLogin}:{onLogin:(u:any)=>void}){
   e.preventDefault();
   setError('');
   setSuccess('');
+  if(mode==='recovery'){
+   if(!validEmail(email))return setError('Enter a valid email address.');
+   setBusy(true);
+   try{
+    const response=await fetch('/api/auth/recovery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||'Unable to submit your recovery request.');
+    setSuccess(data.message||'Your recovery request was received.');
+   }catch(err){
+    setError(err instanceof Error?err.message:'Unable to submit your recovery request right now.');
+   }finally{
+    setBusy(false);
+   }
+   return;
+  }
   if(mode==='register'){
    if(!name.trim())return setError('Please enter your name.');
    if(!validEmail(email))return setError('Enter a valid email address.');
@@ -81,9 +96,9 @@ function Login({onLogin}:{onLogin:(u:any)=>void}){
   if(password!=='Kitchen@131Test!'||!users[email])return setError('Email or password is incorrect.');
   onLogin({email,name:users[email][0],role:users[email][1],householdId:H});
  };
- return <div className="login"><div className="login-card"><div className="logo-mark"><ChefHat size={30}/></div><h1>{mode==='register'?'Create your account':'Welcome to Kitchentory'}</h1><p className="muted">{mode==='register'?'Start organizing your shared kitchen.':'Your shared kitchen, made smarter.'}</p><form onSubmit={submit}>{mode==='register'&&<label>Full name<input value={name} onChange={e=>setName(e.target.value)} type="text" autoComplete="name" required/></label>}<label>Email<input value={email} onChange={e=>setEmail(e.target.value)} type="email" autoComplete="email" required/></label><label>Password<input value={password} onChange={e=>setPassword(e.target.value)} type="password" autoComplete={mode==='register'?'new-password':'current-password'} required/></label>{error&&<div className="error" role="alert">{error}</div>}{success&&<div className="success" role="status">{success}</div>}<button className="primary wide" disabled={busy}>{busy?'Creating account...':mode==='register'?'Create account':'Log in'}</button></form><p className="muted auth-switch">{mode==='register'?'Already have an account?':'New to Kitchentory?'} <button type="button" className="text-button" onClick={()=>{setMode(mode==='register'?'login':'register');setError('');setSuccess('')}}>{mode==='register'?'Log in':'Create an account'}</button></p></div></div>
+ const switchMode=(next:'login'|'register'|'recovery')=>{setMode(next);setError('');setSuccess('');if(next!=='recovery')setPassword('')};
+ return <div className="login"><div className="login-card"><div className="logo-mark"><ChefHat size={30}/></div><h1>{mode==='register'?'Create your account':mode==='recovery'?'Account recovery':'Welcome to Kitchentory'}</h1><p className="muted">{mode==='register'?'Start organizing your shared kitchen.':mode==='recovery'?'Enter the email address associated with your account.':'Your shared kitchen, made smarter.'}</p><form onSubmit={submit}>{mode==='register'&&<label>Full name<input value={name} onChange={e=>setName(e.target.value)} type="text" autoComplete="name" required/></label>}<label>Email<input value={email} onChange={e=>setEmail(e.target.value)} type="email" autoComplete="email" required/></label>{mode!=='recovery'&&<label>Password<input value={password} onChange={e=>setPassword(e.target.value)} type="password" autoComplete={mode==='register'?'new-password':'current-password'} required/></label>}{error&&<div className="error" role="alert">{error}</div>}{success&&<div className="success" role="status">{success}</div>}<button className="primary wide" disabled={busy}>{busy?(mode==='recovery'?'Submitting...':'Creating account...'):mode==='register'?'Create account':mode==='recovery'?'Submit recovery request':'Log in'}</button></form>{mode==='login'&&<p className="muted auth-switch"><button type="button" className="text-button" onClick={()=>switchMode('recovery')}>Forgot password?</button></p>}<p className="muted auth-switch">{mode==='register'?'Already have an account?':mode==='recovery'?'Remember your password?':'New to Kitchentory?'} <button type="button" className="text-button" onClick={()=>switchMode(mode==='register'||mode==='recovery'?'login':'register')}>{mode==='register'||mode==='recovery'?'Log in':'Create an account'}</button></p></div></div>
 }
-
 function RecipeHome({items,recipes,settings,open,toggle}:{items:InventoryItem[];recipes:Recipe[];settings:HouseholdSettings;open:(r:Recipe)=>void;toggle:(r:Recipe)=>void}){const[cuisine,setCuisine]=useState('');const[generated,setGenerated]=useState<Recipe[]|null>(null);const[loading,setLoading]=useState(false);const[error,setError]=useState('');const[fallback,setFallback]=useState(false);const active=activeInventory(items,today());const soon=active.filter(i=>i.expiration&&daysUntil(i.expiration,today())<=2).sort((a,b)=>daysUntil(a.expiration!,today())-daysUntil(b.expiration!,today()));const generate=async()=>{if(!active.length){setGenerated([]);return}setLoading(true);setError('');setFallback(false);setGenerated(null);const payload=buildRecipeGenerationPayload(items,settings,[],cuisine,today());try{const response=await fetch('/api/generate-recipes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await response.json();const validated=validateGeneratedRecipes(data.recipes);if(!validated)throw new Error(data.notice||'The catalog did not return complete recipes.');setGenerated(validated);setFallback(false);}catch(e){const local=recommend(recipes,active,{cuisine,maxTime:settings.maxTime,diet:'',allergy:'',equipment:'',prioritize:true,selected:active.map(i=>i.name)},settings,today()).slice(0,8);setGenerated(local);setFallback(true);setError(e instanceof Error?e.message:'Catalog generation failed.');}finally{setLoading(false)}};useEffect(()=>{const timer=setTimeout(()=>void generate(),150);return()=>clearTimeout(timer)},[items,settings,cuisine]);const cuisines=['Italian','Indian','Mexican','Japanese','Mediterranean','American'];return <div className="content recipe-home"><section className="panel wheel-panel"><div className="section-heading"><div><p className="eyebrow">EXPLORE CUISINES</p><h2>What are you in the mood for?</h2><p className="muted">Choose a cuisine to refresh catalog recommendations from ingredients that need using soon.</p></div><button className="primary" onClick={()=>void generate()} disabled={loading}>{loading?'Generating…':'Generate New Suggestions'}</button></div><div className="cuisine-wheel">{cuisines.map(name=><button key={name} className={`cuisine ${cuisine===name?'selected':''}`} onClick={()=>setCuisine(cuisine===name?'':name)}><House size={18}/><span>{name}</span></button>)}</div><div className="cuisine-caption">{cuisine?`${cuisine} recipes selected`:'All cuisines'} · {soon.length?`Use soon: ${soon.map(i=>i.name).join(', ')}`:'No ingredients expire within two days'}</div>{loading&&<div className="loading">Checking the Kitchentory recipe catalog…</div>}{error&&<div className="error">Catalog generation failed. {error}</div>}</section>{!active.length&&!loading?<div className="empty panel"><ChefHat size={38}/><h3>No active inventory</h3><p>Add non-expired ingredients to generate recipes.</p></div>:generated&&<section><div className="section-heading"><div><p className="eyebrow">KITCHENTORY RECIPE CATALOG</p><h2>Recipes to use soon</h2></div></div>{generated.length?<div className="recipe-grid">{generated.map(r=><Card key={r.id} r={r} open={open} toggle={()=>toggle(r)}/>)}</div>:<div className="empty panel"><h3>No recipes returned</h3><p>Try adding more active ingredients or changing your preferences.</p></div>}</section>}</div>}
 
 function InventoryPage({items,setItems,recipes,settings,open,toggle}:{items:InventoryItem[];setItems:React.Dispatch<React.SetStateAction<InventoryItem[]>>;recipes:Recipe[];settings:HouseholdSettings;open:(r:Recipe)=>void;toggle:(r:Recipe)=>void}){

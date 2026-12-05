@@ -101,7 +101,7 @@ app.post('/api/households', (req, res) => {
   if (!Number.isInteger(memberCount) || memberCount < 1 || memberCount !== memberNames.length) {
     return res.status(400).json({ success: false, error: 'Member count must match the number of member names.' });
   }
-  if (!Number.isInteger(ownerUserId) || !ownerName || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(ownerEmail)) {
+  if (!Number.isInteger(ownerUserId) || !ownerName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) {
     return res.status(400).json({ success: false, error: 'Valid signed-in owner information is required.' });
   }
 

@@ -69,6 +69,20 @@ app.post('/api/push/notify-expiring', async (req, res) => {
   return res.json({ success: true, sent });
 });
 
+app.post('/api/push/notify-discarded', async (req, res) => {
+  if (!pushConfigured) return res.status(503).json({ error: 'Push notifications are not configured on this server.', code: 'push_not_configured' });
+  const householdId = Number(req.body?.householdId);
+  const products = Array.isArray(req.body?.products) ? req.body.products : [];
+  if (!Number.isInteger(householdId) || !products.length) return res.json({ success: true, sent: 0 });
+  const notification = JSON.stringify({ title: 'Kitchentory inventory update', body: products.map(product => `${product.name} expired on ${product.expirationDate} and was removed from active inventory.`).join(' '), url: '/?inventory=discarded' });
+  let sent = 0;
+  for (const row of getPushSubscriptions(householdId)) {
+    try { await webpush.sendNotification(JSON.parse(row.subscriptionJson), notification); sent += 1; }
+    catch (error) { if (error?.statusCode === 404 || error?.statusCode === 410) removePushSubscription(row.endpoint); }
+  }
+  return res.json({ success: true, sent });
+});
+
 app.post('/api/auth/register', (req, res) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';

@@ -216,6 +216,7 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
  const[name,setName]=useState('');
  const[count,setCount]=useState('3');
  const[names,setNames]=useState<string[]>([user.name||'', 'Jordan Lee', 'Taylor Chen']);
+ const[ownerEmail,setOwnerEmail]=useState(String(user.email||''));
  const[editNames,setEditNames]=useState<string[]>([]);
  const[error,setError]=useState('');
  const[listError,setListError]=useState('');
@@ -233,15 +234,16 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
   e.preventDefault();setError('');
   const memberCount=Number(count);
   if(!name.trim())return setError('Enter a household name.');
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail.trim()))return setError('Enter a valid owner email address.');
   if(!Number.isInteger(memberCount)||memberCount<1||memberCount>20)return setError('Enter a whole number between 1 and 20.');
   if(names.length!==memberCount||names.some(member=>!member.trim()))return setError('Enter a name for every household member.');
   if(names[0].trim().toLowerCase()!==String(user.name||'').trim().toLowerCase())return setError('The first member must be the account owner.');
   setBusy(true);
   try{
-   const response=await fetch('/api/households',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,memberCount,memberNames:names,ownerUserId:user.id,ownerName:user.name,ownerEmail:user.email})});
+   const response=await fetch('/api/households',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,memberCount,memberNames:names,ownerUserId:user.id,ownerName:user.name,ownerEmail:ownerEmail.trim()})});
    const data=await response.json();
    if(!response.ok)throw new Error(data.error||'Unable to create household.');
-   await loadHouseholds();onHouseholdCreated(data.household);setShowCreate(false);setName('');setCount('3');setNames([user.name||'','Jordan Lee','Taylor Chen']);
+   await loadHouseholds();onHouseholdCreated(data.household);setShowCreate(false);setName('');setCount('3');setNames([user.name||'','Jordan Lee','Taylor Chen']);setOwnerEmail(String(user.email||''));
   }catch(err){setError(err instanceof Error?err.message:'Unable to create household right now.');}
   finally{setBusy(false);}
  };
@@ -280,7 +282,7 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
   <section className="panel account-card">
    <div className="account-profile"><div className="big-avatar">{user.name?.[0]||'?'}</div><div><h2>{user.name}</h2><p className="muted">{user.email}</p><span className="pill">{user.role||'member'} · {households.length} household{households.length===1?'':'s'}</span></div></div>
    <section className="account-household">
-    <div className="account-section-heading"><div><p className="eyebrow">YOUR SPACES</p><h3>Your households</h3></div><button className="primary" type="button" onClick={()=>{setError('');setShowCreate(true)}}>＋ Create household</button></div>
+    <div className="account-section-heading"><div><p className="eyebrow">YOUR SPACES</p><h3>Your households</h3></div><button className="primary" type="button" onClick={()=>{setError('');setOwnerEmail(String(user.email||''));setShowCreate(true)}}>＋ Create household</button></div>
     {listError&&<div className="error" role="alert">{listError} <button type="button" className="text-button" onClick={loadHouseholds}>Retry</button></div>}{households.length===0?<div className="account-no-household"><div className="household-icon"><House size={23}/></div><div><h3>No households yet</h3><p className="muted">Create a household to organize your kitchen and share it with other members.</p></div></div>:<div className="household-list">{households.map(household=><article className="household-list-card" key={household.id}><div className="household-list-heading"><div><h3>{household.name}</h3><p className="muted">{household.members.length} member{household.members.length===1?'':'s'} · Created household</p></div><div className="household-card-actions"><button className="ghost household-edit-button" type="button" disabled={busy} onClick={()=>beginEdit(household)}>Edit members</button><button className="danger household-delete-button" type="button" disabled={busy} onClick={()=>removeHousehold(household)}>Delete household</button></div></div><div className="account-members">{household.members.map((member:any)=><div className="account-member" key={member.id}><span className="avatar">{member.name[0]}</span><span>{member.name}</span>{member.role==='owner'&&<span className="member-role">Owner</span>}</div>)}</div></article>)}</div>}
    </section>
    <div className="account-actions"><button className="ghost wide" onClick={open}>Account settings</button><button className="danger wide" onClick={logout}>Log out</button></div>
@@ -292,7 +294,7 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
     <label>Number of members<input type="number" min="1" max="20" step="1" value={count} onChange={e=>changeCount(e.target.value)} required/></label>
     <div className="household-form-section"><div><h3>Household members</h3><p className="muted">The account owner is listed first.</p></div><span className="household-count">{names.length} people</span></div>
     <div className="household-member-fields">{names.map((member,index)=><label key={index}><span>Member {index+1}{index===0?' · Owner':''}</span><input value={member} onChange={e=>setNames(current=>current.map((value,i)=>i===index?e.target.value:value))} required placeholder={index===0?'Your full name':'Member full name'}/></label>)}</div>
-    <label>Owner email<input type="email" value={user.email} readOnly/></label>{error&&<div className="error" role="alert">{error}</div>}
+    <label>Owner email<input type="email" value={ownerEmail} onChange={e=>setOwnerEmail(e.target.value)} autoComplete="email" required/></label>{error&&<div className="error" role="alert">{error}</div>}
     <div className="household-form-actions"><button className="ghost" type="button" disabled={busy} onClick={()=>setShowCreate(false)}>Cancel</button><button className="primary" type="submit" disabled={busy}>{busy?'Creating...':'Create household'}</button></div>
    </form>
   </section></div>}

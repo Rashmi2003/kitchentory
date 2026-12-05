@@ -27,7 +27,7 @@ app.post('/api/auth/register', (req, res) => {
     return res.status(400).json({ success: false, error: 'Enter a valid email address.' });
   }
 
-  if (password.length < 8 || !/[A-Z]/.test(password) || !/\\d/.test(password)) {
+  if (password.length < 8 || !/[A-Z]/.test(password) || !/\d/.test(password)) {
     return res.status(400).json({ success: false, error: 'Password must be at least 8 characters and include an uppercase letter and a number.' });
   }
 

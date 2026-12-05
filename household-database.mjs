@@ -148,3 +148,21 @@ export function updateHouseholdMembers({ householdId, ownerUserId, memberNames }
   });
   return { success: true, household: transaction() };
 }
+
+
+export function deleteHousehold({ householdId, ownerUserId }) {
+  if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId)) {
+    return { success: false, error: 'A valid household and owner are required.' };
+  }
+  const household = database.prepare(
+    'SELECT id, name FROM households WHERE id = ? AND owner_user_id = ?'
+  ).get(householdId, ownerUserId);
+  if (!household) return { success: false, error: 'Household not found or you are not its owner.' };
+
+  const transaction = database.transaction(() => {
+    database.prepare('DELETE FROM household_members WHERE household_id = ?').run(householdId);
+    database.prepare('DELETE FROM households WHERE id = ? AND owner_user_id = ?').run(householdId, ownerUserId);
+  });
+  transaction();
+  return { success: true, householdId, name: household.name };
+}

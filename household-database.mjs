@@ -68,6 +68,41 @@ if (hasUniqueOwner) {
   database.pragma('foreign_keys = ON');
 }
 
+database.exec(`
+  CREATE TABLE IF NOT EXISTS household_preferences (
+    household_id INTEGER PRIMARY KEY REFERENCES households(id) ON DELETE CASCADE,
+    dietary TEXT NOT NULL DEFAULT '[]',
+    allergies TEXT NOT NULL DEFAULT '[]',
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+`);
+
+function parsePreferenceList(value) {
+  try { const parsed = JSON.parse(value || '[]'); return Array.isArray(parsed) ? parsed : []; }
+  catch { return []; }
+}
+
+export function updateHouseholdPreferences({ householdId, ownerUserId, dietary, allergies }) {
+  if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId)) {
+    return { success: false, error: 'A valid household and owner are required.' };
+  }
+  const household = database.prepare('SELECT id FROM households WHERE id = ? AND owner_user_id = ?').get(householdId, ownerUserId);
+  if (!household) return { success: false, error: 'Household not found or you are not its owner.' };
+  const allowedDietary = new Set(['vegan', 'vegetarian', 'gluten-free']);
+  const allowedAllergies = new Set(['gluten', 'dairy', 'egg', 'soy', 'coconut', 'corn', 'peanuts', 'shellfish']);
+  const cleanDietary = Array.isArray(dietary) ? [...new Set(dietary.filter(value => allowedDietary.has(value)))] : [];
+  const cleanAllergies = Array.isArray(allergies) ? [...new Set(allergies.filter(value => allowedAllergies.has(value)))] : [];
+  database.prepare(`
+    INSERT INTO household_preferences (household_id, dietary, allergies, updated_at)
+    VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT(household_id) DO UPDATE SET
+      dietary = excluded.dietary,
+      allergies = excluded.allergies,
+      updated_at = CURRENT_TIMESTAMP
+  `).run(householdId, JSON.stringify(cleanDietary), JSON.stringify(cleanAllergies));
+  return { success: true, dietary: cleanDietary, allergies: cleanAllergies };
+}
+
 function normalizeNames(memberNames) {
   return Array.isArray(memberNames)
     ? memberNames.map(value => typeof value === 'string' ? value.trim() : '')
@@ -80,6 +115,9 @@ function householdWithMembers(householdId) {
   household.members = database.prepare(
     'SELECT id, name, email, role FROM household_members WHERE household_id = ? ORDER BY CASE role WHEN \'owner\' THEN 0 ELSE 1 END, id'
   ).all(householdId);
+  const preferences = database.prepare('SELECT dietary, allergies FROM household_preferences WHERE household_id = ?').get(householdId);
+  household.dietary = parsePreferenceList(preferences?.dietary);
+  household.allergies = parsePreferenceList(preferences?.allergies);
   return household;
 }
 

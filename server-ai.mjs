@@ -1,7 +1,7 @@
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'node:path';
-import { databaseStatus, getDatabaseRecipes } from './recipe-database.mjs';
+import { createManualRecipe, databaseStatus, deleteManualRecipe, getDatabaseRecipes, getManualRecipes } from './recipe-database.mjs';
 import { registerUser, authenticateUser, createPasswordResetToken, resetUserPassword } from './auth-database.mjs';
 import { createHousehold, getHouseholdsForOwner, updateHouseholdMembers, deleteHousehold, updateHouseholdPreferences, createHouseholdInvitation, getHouseholdInvitations, getHouseholdInvitationByToken, acceptHouseholdInvitation } from './household-database.mjs';
 
@@ -250,6 +250,21 @@ app.post('/api/households', (req, res) => {
 app.get('/api/recipes/status', (req, res) => {
   const status = databaseStatus();
   res.status(status.available ? 200 : 503).json(status.available ? status : { error: 'database_unavailable', message: 'Recipe database unavailable.' });
+});
+
+app.get('/api/recipes/manual', (req, res) => res.json({ recipes: getManualRecipes() }));
+
+app.post('/api/recipes/manual', (req, res) => {
+  const title = String(req.body?.title || '').trim();
+  const ingredients = Array.isArray(req.body?.ingredients) ? req.body.ingredients.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const instructions = Array.isArray(req.body?.instructions) ? req.body.instructions.map(String).map(value => value.trim()).filter(Boolean) : [];
+  if (!title) return res.status(400).json({ error: 'title_required', message: 'Recipe title is missing.' });
+  if (!instructions.length) return res.status(400).json({ error: 'instructions_required', message: 'Add at least one instruction before saving.' });
+  try { return res.status(201).json({ recipe: createManualRecipe({ title, ingredients, instructions }) }); } catch { return res.status(503).json({ error: 'database_unavailable', message: 'Recipe database unavailable.' }); }
+});
+
+app.delete('/api/recipes/manual/:id', (req, res) => {
+  try { return res.json({ deleted: deleteManualRecipe(req.params.id) }); } catch { return res.status(503).json({ error: 'database_unavailable', message: 'Recipe database unavailable.' }); }
 });
 
 app.post(['/api/recipes/recommendations', '/api/generate-recipes'], (req, res) => {

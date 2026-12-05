@@ -2,12 +2,250 @@ import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'node:path';
 import { databaseStatus, getDatabaseRecipes } from './recipe-database.mjs';
+import { registerUser, authenticateUser, createPasswordResetToken, resetUserPassword } from './auth-database.mjs';
+import { createHousehold, getHouseholdsForOwner, updateHouseholdMembers, deleteHousehold, updateHouseholdPreferences, createHouseholdInvitation, getHouseholdInvitations, getHouseholdInvitationByToken, acceptHouseholdInvitation } from './household-database.mjs';
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
 let requestNumber = 0;
 
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
+
+app.post('/api/auth/register', (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+  if (!name || !email || !password) {
+    return res.status(400).json({ success: false, error: 'Please complete all fields.' });
+  }
+
+  if (name.length > 100) {
+    return res.status(400).json({ success: false, error: 'Name must be 100 characters or fewer.' });
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ success: false, error: 'Enter a valid email address.' });
+  }
+
+  if (password.length < 8 || !/[A-Z]/.test(password) || !/\d/.test(password)) {
+    return res.status(400).json({ success: false, error: 'Password must be at least 8 characters and include an uppercase letter and a number.' });
+  }
+
+  try {
+    const result = registerUser({ name, email, password });
+    if (!result.success) {
+      return res.status(409).json(result);
+    }
+    return res.status(201).json({
+      success: true,
+      message: 'Your account was created successfully.',
+      user: result.user
+    });
+  } catch (error) {
+    console.error('[auth] registration failed:', error);
+    return res.status(500).json({ success: false, error: 'Unable to create your account right now.' });
+  }
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password) {
+    return res.status(400).json({ success: false, error: 'Enter a valid email and password.' });
+  }
+  const result = authenticateUser({ email, password });
+  if (!result.success) return res.status(401).json({ success: false, error: 'Email or password is incorrect.' });
+  return res.json({ success: true, user: result.user });
+});
+
+app.post('/api/auth/recovery', (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ success: false, error: 'Enter a valid email address.' });
+  }
+  const token = createPasswordResetToken(email);
+  const response = {
+    success: true,
+    message: 'If an account exists for this email, a password reset link has been created. Check your email if delivery is configured.'
+  };
+  // Local development only: expose a test link because SMTP delivery is not configured.
+  if (token && process.env.NODE_ENV !== 'production') {
+    response.resetUrl = '/?resetToken=' + token;
+  }
+  return res.json(response);
+});
+
+app.post('/api/auth/reset-password', (req, res) => {
+  const token = typeof req.body?.token === 'string' ? req.body.token : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (password.length < 8 || !/[A-Z]/.test(password) || !/\d/.test(password)) {
+    return res.status(400).json({ success: false, error: 'Password must be at least 8 characters and include an uppercase letter and a number.' });
+  }
+  const result = resetUserPassword({ token, password });
+  if (!result.success) return res.status(400).json(result);
+  return res.json({ success: true, message: 'Your password has been reset. You can now log in with your new password.' });
+});
+
+app.get('/api/households', (req, res) => {
+  const ownerUserId = Number(req.query.ownerUserId);
+  if (!Number.isInteger(ownerUserId)) return res.status(400).json({ success: false, error: 'A valid owner account is required.' });
+  try {
+    return res.json({ success: true, households: getHouseholdsForOwner(ownerUserId) });
+  } catch (error) {
+    console.error('[household] lookup failed:', error);
+    return res.status(500).json({ success: false, error: 'Unable to load households.' });
+  }
+});
+
+app.put('/api/households/:id/preferences', (req, res) => {
+  const householdId = Number(req.params.id);
+  const ownerUserId = Number(req.body?.ownerUserId);
+  if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId)) {
+    return res.status(400).json({ success: false, error: 'A valid household and owner are required.' });
+  }
+  try {
+    const result = updateHouseholdPreferences({
+      householdId,
+      ownerUserId,
+      dietary: req.body?.dietary,
+      allergies: req.body?.allergies
+    });
+    if (!result.success) return res.status(404).json(result);
+    return res.json(result);
+  } catch (error) {
+    console.error('[household] preference update failed:', error);
+    return res.status(500).json({ success: false, error: 'Unable to save household preferences.' });
+  }
+});
+
+app.delete('/api/households/:id', (req, res) => {
+  const householdId = Number(req.params.id);
+  const ownerUserId = Number(req.body?.ownerUserId);
+  if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId)) {
+    return res.status(400).json({ success: false, error: 'A valid household and owner are required.' });
+  }
+  try {
+    const result = deleteHousehold({ householdId, ownerUserId });
+    if (!result.success) return res.status(404).json(result);
+    return res.json({ success: true, message: 'Household deleted.', householdId });
+  } catch (error) {
+    console.error('[household] deletion failed:', error);
+    return res.status(500).json({ success: false, error: 'Unable to delete household.' });
+  }
+});
+
+app.get('/api/households/:id/invitations', (req, res) => {
+  const householdId = Number(req.params.id), ownerUserId = Number(req.query.ownerUserId);
+  if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId)) return res.status(400).json({ success: false, error: 'A valid household and owner are required.' });
+  try { return res.json({ success: true, invitations: getHouseholdInvitations({ householdId, ownerUserId }) }); }
+  catch (error) { console.error('[household] invitation lookup failed:', error); return res.status(500).json({ success: false, error: 'Unable to load invitations.' }); }
+});
+
+
+app.get('/api/invitations/:token', (req, res) => {
+  try {
+    const result = getHouseholdInvitationByToken(req.params.token);
+    if (!result.success) return res.status(404).json(result);
+    const invitation = result.invitation;
+    if (invitation.status === 'pending' && new Date(invitation.expiresAt).getTime() <= Date.now()) {
+      return res.json({ success: true, invitation: { ...invitation, status: 'expired' } });
+    }
+    return res.json({ success: true, invitation });
+  } catch (error) {
+    console.error('[household] invitation lookup failed:', error);
+    return res.status(500).json({ success: false, error: 'Unable to load this invitation.' });
+  }
+});
+
+app.post('/api/invitations/:token/accept', (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email : '';
+  const name = typeof req.body?.name === 'string' ? req.body.name : '';
+  let now = new Date();
+  // Controlled clock is available only in local development for TC-18.
+  if (process.env.NODE_ENV !== 'production' && typeof req.body?.testDate === 'string') {
+    const testDate = new Date(req.body.testDate);
+    if (Number.isNaN(testDate.getTime())) return res.status(400).json({ success: false, error: 'Invalid test date.' });
+    now = testDate;
+  }
+  try {
+    const result = acceptHouseholdInvitation({ token: req.params.token, email, name, now });
+    if (!result.success) return res.status(400).json(result);
+    return res.json({ success: true, message: result.alreadyMember ? 'You are already a member of this household.' : 'Invitation accepted. You have been added to the household.', household: result.household });
+  } catch (error) {
+    console.error('[household] invitation acceptance failed:', error);
+    return res.status(500).json({ success: false, error: 'Unable to accept this invitation.' });
+  }
+});
+
+app.post('/api/households/:id/invitations', (req, res) => {
+  const householdId = Number(req.params.id), ownerUserId = Number(req.body?.ownerUserId);
+  const method = typeof req.body?.method === 'string' ? req.body.method : '';
+  const email = typeof req.body?.email === 'string' ? req.body.email : '';
+  const phone = typeof req.body?.phone === 'string' ? req.body.phone : '';
+  if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId)) return res.status(400).json({ success: false, error: 'A valid household and owner are required.' });
+  try {
+    const result = createHouseholdInvitation({ householdId, ownerUserId, method, email, phone });
+    if (!result.success) return res.status(400).json(result);
+    const invitation = result.invitation;
+    const origin = req.get('origin') || `${req.protocol}://${req.get('host')}`;
+    invitation.url = `${origin}/invite/${invitation.token}`;
+    const messages = {
+      email: 'Invitation record created. Email delivery is not configured in this environment.',
+      phone: 'Phone invitation record created. SMS delivery is not configured in this environment.',
+      link: 'Unique household invitation link generated.',
+      code: 'Unique household invitation code generated.'
+    };
+    return res.status(201).json({ success: true, message: messages[method], invitation });
+  } catch (error) { console.error('[household] invitation creation failed:', error); return res.status(500).json({ success: false, error: 'Unable to create the invitation.' }); }
+});
+
+app.put('/api/households/:id/members', (req, res) => {
+  const householdId = Number(req.params.id);
+  const ownerUserId = Number(req.body?.ownerUserId);
+  const memberNames = Array.isArray(req.body?.memberNames) ? req.body.memberNames : [];
+  const memberEmails = Array.isArray(req.body?.memberEmails) ? req.body.memberEmails : [];
+  if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId)) {
+    return res.status(400).json({ success: false, error: 'A valid household and owner are required.' });
+  }
+  try {
+    const result = updateHouseholdMembers({ householdId, ownerUserId, memberNames });
+    if (!result.success) return res.status(400).json(result);
+    return res.json({ success: true, message: 'Household members updated.', household: result.household });
+  } catch (error) {
+    console.error('[household] member update failed:', error);
+    return res.status(500).json({ success: false, error: 'Unable to update household members.' });
+  }
+});
+
+app.post('/api/households', (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const ownerUserId = Number(req.body?.ownerUserId);
+  const ownerName = typeof req.body?.ownerName === 'string' ? req.body.ownerName.trim() : '';
+  const ownerEmail = typeof req.body?.ownerEmail === 'string' ? req.body.ownerEmail.trim() : '';
+  const memberCount = Number(req.body?.memberCount);
+  const memberNames = Array.isArray(req.body?.memberNames) ? req.body.memberNames : [];
+  const memberEmails = Array.isArray(req.body?.memberEmails) ? req.body.memberEmails : [];
+
+  if (!name || name.length > 100) {
+    return res.status(400).json({ success: false, error: 'Enter a household name (100 characters or fewer).' });
+  }
+  if (!Number.isInteger(memberCount) || memberCount < 1 || memberCount !== memberNames.length || memberCount !== memberEmails.length) {
+    return res.status(400).json({ success: false, error: 'Member count must match the number of member names.' });
+  }
+  if (!Number.isInteger(ownerUserId) || !ownerName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) {
+    return res.status(400).json({ success: false, error: 'Valid signed-in owner information is required.' });
+  }
+
+  try {
+    const result = createHousehold({ name, ownerUserId, ownerName, ownerEmail, memberNames, memberEmails });
+    if (!result.success) return res.status(409).json(result);
+    return res.status(201).json({ success: true, message: 'Your household was created successfully.', household: result.household });
+  } catch (error) {
+    console.error('[household] creation failed:', error);
+    return res.status(500).json({ success: false, error: 'Unable to create your household right now.' });
+  }
+});
 
 app.get('/api/recipes/status', (req, res) => {
   const status = databaseStatus();

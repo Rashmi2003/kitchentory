@@ -280,7 +280,7 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
   setError('');setInvitationMessage('');setGeneratedInvitation(null);
   const payload:any={ownerUserId:user.id,method:inviteMethod};
   if(inviteMethod==='email'){
-   if(!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(inviteEmail.trim()))return setError('Enter a valid email address.');
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail.trim()))return setError('Enter a valid email address.');
    payload.email=inviteEmail.trim();
   }else if(inviteMethod==='phone'){
    if(!/^\+?[1-9][\d\s()-]{6,19}$/.test(invitePhone.trim()))return setError('Enter a valid phone number.');

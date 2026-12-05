@@ -19,3 +19,199 @@
 .generated-value input{flex:1}
 .generated-value button{flex-shrink:0}
 @media(max-width:600px){.invite-method-modal{padding:20px}.generated-value{align-items:stretch;flex-direction:column}.generated-value button{width:100%}}
+
+/* Inventory expiration indicators */
+
+.expiration-badge {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    width: fit-content;
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    margin: 8px 0;
+}
+
+.expiration-fresh {
+    background: #e4f3e8;
+    color: #24653b;
+}
+
+.expiration-soon {
+    background: #fff1d6;
+    color: #945b08;
+}
+
+.expiration-expired {
+    background: #fde5e5;
+    color: #b42318;
+}
+
+.expiration-unknown,
+.expiration-discarded {
+    background: #eeeeee;
+    color: #666666;
+}
+
+.expiration-description {
+    font-size: 12px;
+    color: #667085;
+    margin: 6px 0;
+}
+
+.estimated-date-label {
+    display: block;
+    font-size: 11px;
+    color: #945b08;
+    margin-top: 4px;
+}
+
+.inventory-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+}
+
+.inventory-grid > .empty {
+    grid-column: 1 / -1;
+}
+
+/* Inventory expiration summary and reminders */
+
+.expiration-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.expiration-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 18px;
+    border-radius: 12px;
+}
+
+.expiration-stat strong {
+    font-size: 28px;
+}
+
+.expiration-stat span {
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.fresh-stat {
+    background: #e4f3e8;
+    color: #24653b;
+}
+
+.soon-stat {
+    background: #fff1d6;
+    color: #945b08;
+}
+
+.expired-stat {
+    background: #fde5e5;
+    color: #b42318;
+}
+
+.expiration-alert {
+    padding: 16px;
+    border-radius: 12px;
+    margin-bottom: 16px;
+}
+
+.expiration-alert h3 {
+    margin: 0 0 8px;
+    font-size: 16px;
+}
+
+.expiration-alert p {
+    margin: 6px 0;
+    font-size: 13px;
+}
+
+.expiration-alert ul {
+    padding-left: 20px;
+    margin-bottom: 0;
+    font-size: 13px;
+}
+
+.soon-alert {
+    background: #fff7e6;
+    border: 1px solid #e9c46a;
+    color: #805400;
+}
+
+.expired-alert {
+    background: #fff0f0;
+    border: 1px solid #efb4b4;
+    color: #a12622;
+}
+
+@media (max-width: 600px) {
+    .expiration-stat {
+        padding: 12px;
+    }
+}
+
+/* Improved inventory filter controls */
+
+.inventory-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 14px;
+    padding: 16px;
+    background: #ffffff;
+    border: 1px solid #e2e8e3;
+    border-radius: 14px;
+    margin-bottom: 20px;
+}
+
+.inventory-toolbar .search {
+    flex: 1 1 100%;
+}
+
+.inventory-toolbar .inventory-sort-control {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    flex: 1 1 140px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #34483e;
+}
+
+.inventory-toolbar select {
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid #d4ded6;
+    border-radius: 8px;
+    background: #f8faf8;
+    color: #263c31;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.inventory-toolbar select:focus {
+    outline: 2px solid #376b55;
+    outline-offset: 2px;
+}
+
+.inventory-toolbar .ghost {
+    min-height: 40px;
+}
+
+@media (max-width: 600px) {
+    .inventory-toolbar .inventory-sort-control {
+        flex: 1 1 100%;
+    }
+}

@@ -3,8 +3,72 @@ export type Recipe={id:string;name:string;image:string;description?:string;cuisi
 export type HouseholdSettings={name:string;members:string[];dietary:string[];allergies:string[];cuisines:string[];maxTime:number;equipment:string[]};
 export const normalize=(v:any):string=>typeof v==='string'?v.toLowerCase().trim():normalize(v?.name||'');
 export const ingredientName=(v:any)=>typeof v==='string'?v:v?.name||'';
-export const daysUntil=(date:string,today:string)=>Math.round((new Date(date+'T00:00:00').getTime()-new Date(today+'T00:00:00').getTime())/86400000);
-export const statusFor=(item:InventoryItem,today:string)=>!item.expiration?'fresh':daysUntil(item.expiration,today)<0?'expired':daysUntil(item.expiration,today)<=2?'soon':'fresh';
+
+export function isValidExpirationDate(date: string): boolean {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return false;
+    }
+
+    const parsed = new Date(date + 'T00:00:00Z');
+
+    return Number.isFinite(parsed.getTime()) &&
+        parsed.toISOString().slice(0, 10) === date;
+}
+
+export const daysUntil = (date: string, today: string): number => {
+    if (!isValidExpirationDate(date) ||
+        !isValidExpirationDate(today)) {
+        return NaN;
+    }
+
+    const expirationTime = Date.parse(date + 'T00:00:00Z');
+    const currentTime = Date.parse(today + 'T00:00:00Z');
+
+    return Math.round(
+        (expirationTime - currentTime) / 86400000
+    );
+};
+
+export const statusFor = (item: InventoryItem, today: string) => {
+    if (!item.expiration) return 'fresh';
+
+    const days = daysUntil(item.expiration, today);
+
+    if (days < 0) return 'expired';
+    if (days <= 2) return 'soon';
+
+    return 'fresh';
+};
+
+export function expirationStatus(
+    item: InventoryItem,
+    today: string
+): 'fresh' | 'soon' | 'expired' | 'unknown' {
+
+    if (!item.expiration ||
+        !isValidExpirationDate(item.expiration)) {
+        return 'unknown';
+    }
+
+    return statusFor(item, today);
+}
+
+export function estimateExpirationDate(
+    today: string,
+    days: number
+): string {
+    if (!isValidExpirationDate(today) ||
+        !Number.isInteger(days) ||
+        days < 1 || days > 365) {
+        throw new Error('Invalid expiration estimate.');
+    }
+
+    const date = new Date(today + 'T00:00:00Z');
+    date.setUTCDate(date.getUTCDate() + days);
+
+    return date.toISOString().slice(0, 10);
+}
+
 export const validEmail=(email:string)=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 export const validPassword=(password:string)=>password.length>=8&&/[A-Z]/.test(password)&&/\d/.test(password);
 export type Filters={cuisine:string;maxTime:number;diet:string;allergy:string;equipment:string;prioritize:boolean;selected:string[]};

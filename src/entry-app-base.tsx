@@ -272,8 +272,8 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
   setInviteEmail('');setInvitationMessage('');setInvitations([]);
   try{const response=await fetch('/api/households/'+household.id+'/invitations?ownerUserId='+encodeURIComponent(String(user.id)));const data=await response.json();if(response.ok&&data.success)setInvitations(data.invitations||[])}catch{}
  };
- const sendInvitation=async(e:React.FormEvent<HTMLFormElement>)=>{
-  e.preventDefault();setError('');setInvitationMessage('');
+ const sendInvitation=async()=>{
+  setError('');setInvitationMessage('');
   if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(inviteEmail.trim()))return setError('Enter a valid email address.');
   setBusy(true);
   try{
@@ -323,10 +323,10 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
    <form className="household-form" onSubmit={saveMembers}>
     <section className="household-invitation-panel">
      <div><h3>Invite a member by email</h3><p className="muted">Create a pending invitation that is valid for seven days.</p></div>
-     <form className="household-invite-form" onSubmit={sendInvitation}>
+     <div className="household-invite-form">
       <label>Email address<input type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="jordan.lee@kitchentory.test" required/></label>
-      <button className="primary" type="submit" disabled={busy}>{busy?'Creating...':'Send invitation'}</button>
-     </form>
+      <button className="primary" type="button" disabled={busy} onClick={sendInvitation}>{busy?'Creating...':'Send invitation'}</button>
+     </div>
      {invitationMessage&&<div className="success" role="status">{invitationMessage}</div>}
      {invitations.length>0&&<div className="household-invitation-list"><h4>Invitations</h4>{invitations.map(invitation=><div className="account-member" key={invitation.id}><span>{invitation.email}</span><span className="member-role">{invitation.status}</span><small>Expires {new Date(invitation.expiresAt).toLocaleString()}</small></div>)}</div>}
     </section>

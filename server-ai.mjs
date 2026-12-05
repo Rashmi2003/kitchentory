@@ -3,7 +3,7 @@ import { createServer as createViteServer } from 'vite';
 import path from 'node:path';
 import { databaseStatus, getDatabaseRecipes } from './recipe-database.mjs';
 import { registerUser, authenticateUser, createPasswordResetToken, resetUserPassword } from './auth-database.mjs';
-import { createHousehold } from './household-database.mjs';
+import { createHousehold, getHouseholdsForOwner, updateHouseholdMembers } from './household-database.mjs';
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
@@ -85,6 +85,34 @@ app.post('/api/auth/reset-password', (req, res) => {
   const result = resetUserPassword({ token, password });
   if (!result.success) return res.status(400).json(result);
   return res.json({ success: true, message: 'Your password has been reset. You can now log in with your new password.' });
+});
+
+app.get('/api/households', (req, res) => {
+  const ownerUserId = Number(req.query.ownerUserId);
+  if (!Number.isInteger(ownerUserId)) return res.status(400).json({ success: false, error: 'A valid owner account is required.' });
+  try {
+    return res.json({ success: true, households: getHouseholdsForOwner(ownerUserId) });
+  } catch (error) {
+    console.error('[household] lookup failed:', error);
+    return res.status(500).json({ success: false, error: 'Unable to load households.' });
+  }
+});
+
+app.put('/api/households/:id/members', (req, res) => {
+  const householdId = Number(req.params.id);
+  const ownerUserId = Number(req.body?.ownerUserId);
+  const memberNames = Array.isArray(req.body?.memberNames) ? req.body.memberNames : [];
+  if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId)) {
+    return res.status(400).json({ success: false, error: 'A valid household and owner are required.' });
+  }
+  try {
+    const result = updateHouseholdMembers({ householdId, ownerUserId, memberNames });
+    if (!result.success) return res.status(400).json(result);
+    return res.json({ success: true, message: 'Household members updated.', household: result.household });
+  } catch (error) {
+    console.error('[household] member update failed:', error);
+    return res.status(500).json({ success: false, error: 'Unable to update household members.' });
+  }
 });
 
 app.post('/api/households', (req, res) => {

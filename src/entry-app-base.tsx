@@ -282,12 +282,12 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail.trim()))return setError('Enter a valid owner email address.');
   if(!Number.isInteger(memberCount)||memberCount<1||memberCount>20)return setError('Enter a whole number between 1 and 20.');
   if(names.length!==memberCount||names.some(member=>!member.trim()))return setError('Enter a name for every household member.');
-  if(memberEmails.length!==memberCount||memberEmails.some(email=>! /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email.trim())))return setError('Enter a valid email address for every household member.');
+  if(memberEmails.length!==memberCount||memberEmails.some(email=>! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())))return setError('Enter a valid email address for every household member.');
   if(new Set(memberEmails.map(email=>email.trim().toLowerCase())).size!==memberCount)return setError('Each household member must have a different email address.');
   if(names[0].trim().toLowerCase()!==String(user.name||'').trim().toLowerCase())return setError('The first member must be the account owner.');
   setBusy(true);
   try{
-   const response=await fetch('/api/households',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,memberCount,memberNames:names,memberEmails,ownerUserId:user.id,ownerName:user.name,ownerEmail:ownerEmail.trim()})});
+   const response=await fetch('/api/households',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,memberCount,memberNames:names,memberEmails,ownerUserId:user.id,ownerName:user.name,ownerEmail:memberEmails[0].trim()})});
    const data=await response.json();
    if(!response.ok)throw new Error(data.error||'Unable to create household.');
    await loadHouseholds();onHouseholdCreated(data.household);setShowCreate(false);setName('');setCount('3');setNames([user.name||'','Jordan Lee','Taylor Chen']);setMemberEmails([String(user.email||''),'','']);setOwnerEmail(String(user.email||''));
@@ -367,7 +367,7 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
     <label>Number of members<input type="number" min="1" max="20" step="1" value={count} onChange={e=>changeCount(e.target.value)} required/></label>
     <div className="household-form-section"><div><h3>Household members</h3><p className="muted">The account owner is listed first.</p></div><span className="household-count">{names.length} people</span></div>
     <div className="household-member-fields">{names.map((member,index)=><div className="household-member-field-pair" key={index}><label><span>Member {index+1}{index===0?' · Owner':''} name</span><input value={member} onChange={e=>setNames(current=>current.map((value,i)=>i===index?e.target.value:value))} required placeholder={index===0?'Your full name':'Member full name'}/></label><label><span>Member {index+1} email</span><input type="email" value={memberEmails[index]||''} onChange={e=>setMemberEmails(current=>current.map((value,i)=>i===index?e.target.value:value))} required placeholder="name@example.com" autoComplete="email"/></label></div>)}</div>
-    <label>Owner email<input type="email" value={ownerEmail} onChange={e=>setOwnerEmail(e.target.value)} autoComplete="email" required/></label>{error&&<div className="error" role="alert">{error}</div>}
+    {error&&<div className="error" role="alert">{error}</div>}
     <div className="household-form-actions"><button className="ghost" type="button" disabled={busy} onClick={()=>setShowCreate(false)}>Cancel</button><button className="primary" type="submit" disabled={busy}>{busy?'Creating...':'Create household'}</button></div>
    </form>
   </section></div>}

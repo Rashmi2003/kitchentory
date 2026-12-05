@@ -23,7 +23,7 @@ app.post('/api/auth/register', (req, res) => {
     return res.status(400).json({ success: false, error: 'Name must be 100 characters or fewer.' });
   }
 
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return res.status(400).json({ success: false, error: 'Enter a valid email address.' });
   }
 

@@ -68,6 +68,25 @@ if (hasUniqueOwner) {
   database.pragma('foreign_keys = ON');
 }
 
+// Enforce the product rule: each account may own at most one household.
+// If legacy test data already contains duplicates, leave it untouched and let the
+// application-level check below block any additional household creation.
+const duplicateOwners = database.prepare(`
+  SELECT owner_user_id
+  FROM households
+  GROUP BY owner_user_id
+  HAVING COUNT(*) > 1
+`).all();
+
+if (duplicateOwners.length === 0) {
+  database.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_households_one_per_owner
+    ON households(owner_user_id);
+  `);
+} else {
+  console.warn('[household] Existing duplicate household owners found; preserving records and enforcing the limit for new creations.');
+}
+
 database.exec(`
   CREATE TABLE IF NOT EXISTS household_preferences (
     household_id INTEGER PRIMARY KEY REFERENCES households(id) ON DELETE CASCADE,
@@ -143,6 +162,10 @@ export function createHousehold({ name, ownerUserId, ownerName, ownerEmail, memb
   }
 
   const transaction = database.transaction(() => {
+    const existingHousehold = database.prepare('SELECT id FROM households WHERE owner_user_id = ? LIMIT 1').get(ownerUserId);
+    if (existingHousehold) {
+      return { success: false, error: 'You already own a household. Each account can only create one household.' };
+    }
     const result = database.prepare('INSERT INTO households (name, owner_user_id) VALUES (?, ?)').run(normalizedName, ownerUserId);
     const householdId = Number(result.lastInsertRowid);
     const insert = database.prepare('INSERT INTO household_members (household_id, user_id, name, email, role) VALUES (?, ?, ?, ?, ?)');
@@ -154,7 +177,16 @@ export function createHousehold({ name, ownerUserId, ownerName, ownerEmail, memb
     return householdWithMembers(householdId);
   });
 
-  return { success: true, household: transaction() };
+  try {
+    const result = transaction();
+    if (!result.success && result.error) return result;
+    return { success: true, household: result };
+  } catch (error) {
+    if (error?.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+      return { success: false, error: 'You already own a household. Each account can only create one household.' };
+    }
+    throw error;
+  }
 }
 
 export function getHouseholdsForOwner(ownerUserId) {

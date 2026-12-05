@@ -190,7 +190,7 @@ function Detail({r,back,toggle}:{r:Recipe;back:()=>void;toggle:()=>void}){return
 
 function SettingsModal({open,settings,close,save}:{open:boolean;settings:HouseholdSettings;close:()=>void;save:(s:HouseholdSettings)=>void}){const[draft,setDraft]=useState(settings);useEffect(()=>{if(open)setDraft(settings)},[open,settings]);if(!open)return null;const toggle=(field:'dietary'|'allergies'|'cuisines'|'equipment',v:string)=>setDraft({...draft,[field]:draft[field].includes(v)?draft[field].filter(x=>x!==v):[...draft[field],v]});return <div className="modal-backdrop" role="dialog" aria-modal="true"><div className="modal"><div className="modal-head"><div><p className="eyebrow">ACCOUNT SETTINGS</p><h2>Household preferences</h2></div><button className="close" onClick={close}><X/></button></div><label>Household name<input value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label><h3>Dietary restrictions</h3><div className="chips">{['vegan','vegetarian','gluten-free'].map(v=><label className="chip-control" key={v}><input type="checkbox" checked={draft.dietary.includes(v)} onChange={()=>toggle('dietary',v)}/>{v}</label>)}</div><h3>Allergies</h3><div className="chips">{['gluten','dairy','egg','soy','coconut','corn','peanuts','shellfish'].map(v=><label className="chip-control" key={v}><input type="checkbox" checked={draft.allergies.includes(v)} onChange={()=>toggle('allergies',v)}/>{v}</label>)}</div><button className="primary wide" onClick={()=>save(draft)}>Save settings</button></div></div>}
 function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settings:HouseholdSettings;logout:()=>void;open:()=>void;onHouseholdCreated:(household:any)=>void}){
- const[showCreate,setShowCreate]=useState(!user.householdId);
+ const[showCreate,setShowCreate]=useState(false);
  const[name,setName]=useState('');
  const[count,setCount]=useState('3');
  const[names,setNames]=useState<string[]>([user.name||'', 'Jordan Lee', 'Taylor Chen']);
@@ -199,7 +199,7 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
  const submit=async(e:React.FormEvent<HTMLFormElement>)=>{
   e.preventDefault();setError('');
   const memberCount=Number(count);
-  if(!Number.isInteger(memberCount)||memberCount<1)return setError('Enter a positive whole-number member count.');
+  if(!Number.isInteger(memberCount)||memberCount<1||memberCount>20)return setError('Enter a whole number between 1 and 20.');
   if(names.length!==memberCount||names.some(member=>!member.trim()))return setError('Enter a name for every household member.');
   if(names[0].trim().toLowerCase()!==String(user.name||'').trim().toLowerCase())return setError('The first member must be the account owner.');
   setBusy(true);
@@ -212,18 +212,28 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
   finally{setBusy(false);}
  };
  const changeCount=(value:string)=>{setCount(value);const n=Number(value);if(Number.isInteger(n)&&n>0&&n<=20)setNames(current=>Array.from({length:n},(_,i)=>current[i]||''));};
- return <div className="content"><div className="panel account-card"><div className="big-avatar">{user.name[0]}</div><h2>{user.name}</h2><p className="muted">{user.email}</p><span className="pill">{user.role||'member'}{user.householdId?' · '+settings.name:' · No household yet'}</span>
- {!user.householdId&&<><h3>Create your household</h3><p className="muted">Set up a shared kitchen and add its members.</p></>}
- {user.householdId&&<><h3>Household members</h3>{settings.members.map((x:string)=><div className="member" key={x}><div className="avatar">{x[0]}</div><span>{x}</span></div>)}</>}
- {showCreate&&!user.householdId&&<form onSubmit={submit}>
-  <label>Household name<input value={name} onChange={e=>setName(e.target.value)} required maxLength={100} placeholder="Spartan Shared Kitchen"/></label>
-  <label>Member count<input type="number" min="1" max="20" step="1" value={count} onChange={e=>changeCount(e.target.value)} required/></label>
-  {names.map((member,index)=><label key={index}>Member {index+1} name<input value={member} onChange={e=>setNames(current=>current.map((value,i)=>i===index?e.target.value:value))} required placeholder={index===0?'Household owner name':'Member name'}/></label>)}
-  <label>Owner email<input type="email" value={user.email} readOnly/></label>
-  {error&&<div className="error" role="alert">{error}</div>}
-  <button className="primary wide" disabled={busy}>{busy?'Creating household...':'Create Household'}</button>
- </form>}
- <button className="primary wide" onClick={open}>Account settings</button><button className="danger wide" onClick={logout}>Log out</button></div></div>;
+ return <div className="content account-page">
+  <section className="panel account-card">
+   <div className="account-profile">
+    <div className="big-avatar">{user.name?.[0]||'?'}</div>
+    <div><h2>{user.name}</h2><p className="muted">{user.email}</p><span className="pill">{user.role||'member'}{user.householdId?' · '+settings.name:' · No household yet'}</span></div>
+   </div>
+   {user.householdId?<section className="account-household"><div className="account-section-heading"><div><p className="eyebrow">YOUR SPACE</p><h3>{settings.name}</h3></div><span className="household-count">{settings.members.length} members</span></div><div className="account-members">{settings.members.map((x:string)=><div className="account-member" key={x}><span className="avatar">{x[0]}</span><span>{x}</span></div>)}</div></section>:<section className="account-household account-no-household"><div className="household-icon"><House size={23}/></div><div><h3>No household yet</h3><p className="muted">Create a household to organize your kitchen and share it with other members.</p><button className="primary" type="button" onClick={()=>{setError('');setShowCreate(true)}}>＋ Create household</button></div></section>}
+   <div className="account-actions"><button className="ghost wide" onClick={open}>Account settings</button><button className="danger wide" onClick={logout}>Log out</button></div>
+  </section>
+  {showCreate&&<div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setShowCreate(false)}}><section className="modal household-modal" role="dialog" aria-modal="true" aria-labelledby="create-household-title">
+   <div className="modal-head"><div><p className="eyebrow">GET STARTED</p><h2 id="create-household-title">Create your household</h2><p className="muted">Give your shared kitchen a name and add its members.</p></div><button className="close" type="button" aria-label="Close" onClick={()=>setShowCreate(false)}>×</button></div>
+   <form className="household-form" onSubmit={submit}>
+    <label>Household name<input value={name} onChange={e=>setName(e.target.value)} required maxLength={100} placeholder="e.g. Spartan Shared Kitchen"/></label>
+    <label>Number of members<input type="number" min="1" max="20" step="1" value={count} onChange={e=>changeCount(e.target.value)} required/></label>
+    <div className="household-form-section"><div><h3>Household members</h3><p className="muted">The account owner is listed first.</p></div><span className="household-count">{names.length} people</span></div>
+    <div className="household-member-fields">{names.map((member,index)=><label key={index}><span>Member {index+1}{index===0?' · Owner':''}</span><input value={member} onChange={e=>setNames(current=>current.map((value,i)=>i===index?e.target.value:value))} required placeholder={index===0?'Your full name':'Member full name'}/></label>)}</div>
+    <label>Owner email<input type="email" value={user.email} readOnly/></label>
+    {error&&<div className="error" role="alert">{error}</div>}
+    <div className="household-form-actions"><button className="ghost" type="button" disabled={busy} onClick={()=>setShowCreate(false)}>Cancel</button><button className="primary" type="submit" disabled={busy}>{busy?'Creating...':'Create household'}</button></div>
+   </form>
+  </section></div>}
+ </div>;
 }
 
 createRoot(document.getElementById('root')!).render(<App/>);

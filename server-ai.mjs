@@ -3,6 +3,7 @@ import { createServer as createViteServer } from 'vite';
 import path from 'node:path';
 import { databaseStatus, getDatabaseRecipes } from './recipe-database.mjs';
 import { registerUser, authenticateUser, createPasswordResetToken, resetUserPassword } from './auth-database.mjs';
+import { createHousehold } from './household-database.mjs';
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
@@ -84,6 +85,34 @@ app.post('/api/auth/reset-password', (req, res) => {
   const result = resetUserPassword({ token, password });
   if (!result.success) return res.status(400).json(result);
   return res.json({ success: true, message: 'Your password has been reset. You can now log in with your new password.' });
+});
+
+app.post('/api/households', (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const ownerUserId = Number(req.body?.ownerUserId);
+  const ownerName = typeof req.body?.ownerName === 'string' ? req.body.ownerName.trim() : '';
+  const ownerEmail = typeof req.body?.ownerEmail === 'string' ? req.body.ownerEmail.trim() : '';
+  const memberCount = Number(req.body?.memberCount);
+  const memberNames = Array.isArray(req.body?.memberNames) ? req.body.memberNames : [];
+
+  if (!name || name.length > 100) {
+    return res.status(400).json({ success: false, error: 'Enter a household name (100 characters or fewer).' });
+  }
+  if (!Number.isInteger(memberCount) || memberCount < 1 || memberCount !== memberNames.length) {
+    return res.status(400).json({ success: false, error: 'Member count must match the number of member names.' });
+  }
+  if (!Number.isInteger(ownerUserId) || !ownerName || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(ownerEmail)) {
+    return res.status(400).json({ success: false, error: 'Valid signed-in owner information is required.' });
+  }
+
+  try {
+    const result = createHousehold({ name, ownerUserId, ownerName, ownerEmail, memberNames });
+    if (!result.success) return res.status(409).json(result);
+    return res.status(201).json({ success: true, message: 'Your household was created successfully.', household: result.household });
+  } catch (error) {
+    console.error('[household] creation failed:', error);
+    return res.status(500).json({ success: false, error: 'Unable to create your household right now.' });
+  }
 });
 
 app.get('/api/recipes/status', (req, res) => {

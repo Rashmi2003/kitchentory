@@ -77,7 +77,8 @@ function App(){
  useEffect(()=>{if(!activeHouseholdId)return;const household=households.find(h=>String(h.id)===activeHouseholdId);const stored=householdPreferences[activeHouseholdId];setSettings({...settingsSeed,...(stored||{}),name:household?.name||stored?.name||settingsSeed.name,members:household?.members?.map((m:any)=>m.name+' · '+(m.role==='owner'?'Owner':'Member'))||stored?.members||settingsSeed.members,dietary:household?.dietary??stored?.dietary??[],allergies:household?.allergies??stored?.allergies??[]});},[activeHouseholdId,households,householdPreferences]);
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),2800);return()=>clearTimeout(t)},[toast]);
  const loginUser=(u:any)=>{setUser(u);localStorage.setItem('kt-user',JSON.stringify(u))};
- const inviteToken=window.location.pathname.match(/^\\/invite\\/([a-f0-9]{64})\\/?$/)?.[1];
+ const invitePath=window.location.pathname.split('/').filter(Boolean);
+ const inviteToken=invitePath.length===2&&invitePath[0]==='invite'&&/^[a-f0-9]{64}$/.test(invitePath[1])?invitePath[1]:null;
  if(inviteToken)return <InvitationAcceptance token={inviteToken} user={user} onLogin={loginUser}/>;
  if(!user)return <Login onLogin={loginUser}/>;
  const toggle=(r:Recipe)=>{setRecipes(p=>p.some(x=>x.id===r.id)?p.map(x=>x.id===r.id?{...x,saved:!x.saved}:x):[...p,{...r,saved:true}]);setToast(r.saved?'Recipe unsaved':'Recipe saved')};

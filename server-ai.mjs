@@ -2,7 +2,7 @@ import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'node:path';
 import { databaseStatus, getDatabaseRecipes } from './recipe-database.mjs';
-import { registerUser } from './auth-database.mjs';
+import { registerUser, authenticateUser, createPasswordResetToken, resetUserPassword } from './auth-database.mjs';
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
@@ -47,19 +47,43 @@ app.post('/api/auth/register', (req, res) => {
   }
 });
 
+app.post('/api/auth/login', (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password) {
+    return res.status(400).json({ success: false, error: 'Enter a valid email and password.' });
+  }
+  const result = authenticateUser({ email, password });
+  if (!result.success) return res.status(401).json({ success: false, error: 'Email or password is incorrect.' });
+  return res.json({ success: true, user: result.user });
+});
+
 app.post('/api/auth/recovery', (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
-
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return res.status(400).json({ success: false, error: 'Enter a valid email address.' });
   }
-
-  // Keep the response identical for registered and unregistered addresses
-  // so this endpoint does not reveal which email addresses have accounts.
-  return res.json({
+  const token = createPasswordResetToken(email);
+  const response = {
     success: true,
-    message: 'If an account exists for this email, recovery instructions would be sent. Email delivery is not configured yet, so contact the application administrator to reset your password.'
-  });
+    message: 'If an account exists for this email, a password reset link has been created. Check your email if delivery is configured.'
+  };
+  // Local development only: expose a test link because SMTP delivery is not configured.
+  if (token && process.env.NODE_ENV !== 'production') {
+    response.resetUrl = '/?resetToken=' + token;
+  }
+  return res.json(response);
+});
+
+app.post('/api/auth/reset-password', (req, res) => {
+  const token = typeof req.body?.token === 'string' ? req.body.token : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (password.length < 8 || !/[A-Z]/.test(password) || !/\d/.test(password)) {
+    return res.status(400).json({ success: false, error: 'Password must be at least 8 characters and include an uppercase letter and a number.' });
+  }
+  const result = resetUserPassword({ token, password });
+  if (!result.success) return res.status(400).json(result);
+  return res.json({ success: true, message: 'Your password has been reset. You can now log in with your new password.' });
 });
 
 app.get('/api/recipes/status', (req, res) => {

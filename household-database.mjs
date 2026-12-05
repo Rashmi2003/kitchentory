@@ -286,6 +286,71 @@ export function createHouseholdInvitation({ householdId, ownerUserId, method, em
   }
 }
 
+
+export function getHouseholdInvitationByToken(token) {
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return { success: false, error: 'This invitation link is invalid.' };
+  const row = database.prepare(`
+    SELECT i.id, i.household_id AS householdId, h.name AS householdName,
+      i.method, i.email, i.phone, i.status, i.created_at AS createdAt,
+      i.expires_at AS expiresAt
+    FROM household_invitations i
+    JOIN households h ON h.id = i.household_id
+    WHERE i.token = ?
+  `).get(token);
+  if (!row) return { success: false, error: 'This invitation link is invalid.' };
+  return { success: true, invitation: row };
+}
+
+export function acceptHouseholdInvitation({ token, email, name, now = new Date() }) {
+  const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  const normalizedName = typeof name === 'string' ? name.trim() : '';
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail) || !normalizedName) {
+    return { success: false, error: 'Log in or create an account before accepting this invitation.' };
+  }
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return { success: false, error: 'This invitation link is invalid.' };
+  const nowDate = now instanceof Date ? now : new Date(now);
+  if (Number.isNaN(nowDate.getTime())) return { success: false, error: 'Invalid invitation test date.' };
+  const nowIso = nowDate.toISOString();
+  const nowSql = nowIso.replace('T', ' ').replace('Z', '');
+  const invitation = database.prepare(`
+    SELECT i.*, h.name AS household_name
+    FROM household_invitations i JOIN households h ON h.id = i.household_id
+    WHERE i.token = ?
+  `).get(token);
+  if (!invitation) return { success: false, error: 'This invitation link is invalid.' };
+  if (invitation.status === 'accepted') return { success: false, error: 'This invitation has already been accepted.' };
+  if (invitation.status !== 'pending') return { success: false, error: 'This invitation is no longer active.' };
+  if (new Date(invitation.expires_at).getTime() <= nowDate.getTime()) {
+    database.prepare("UPDATE household_invitations SET status = 'expired' WHERE id = ? AND status = 'pending'").run(invitation.id);
+    return { success: false, error: 'This invitation has expired. Ask the household owner for a new invitation.' };
+  }
+  if (invitation.method === 'email' && invitation.email?.toLowerCase() !== normalizedEmail) {
+    return { success: false, error: 'This invitation was sent to a different email address. Sign in with the invited email.' };
+  }
+  const user = database.prepare('SELECT id, name, email FROM users WHERE email = ?').get(normalizedEmail);
+  const memberName = user?.name || normalizedName;
+  const transaction = database.transaction(() => {
+    const existing = database.prepare('SELECT id FROM household_members WHERE household_id = ? AND lower(email) = ?').get(invitation.household_id, normalizedEmail);
+    if (existing) {
+      database.prepare("UPDATE household_invitations SET status = 'accepted' WHERE id = ? AND status = 'pending'").run(invitation.id);
+      return { alreadyMember: true };
+    }
+    database.prepare(`
+      INSERT INTO household_members (household_id, user_id, name, email, role)
+      VALUES (?, ?, ?, ?, 'member')
+    `).run(invitation.household_id, user?.id ?? null, memberName, normalizedEmail);
+    database.prepare("UPDATE household_invitations SET status = 'accepted' WHERE id = ? AND status = 'pending'").run(invitation.id);
+    return { alreadyMember: false };
+  });
+  try {
+    const result = transaction();
+    return { success: true, alreadyMember: result.alreadyMember, household: { id: invitation.household_id, name: invitation.household_name } };
+  } catch (error) {
+    console.error('[household] invitation acceptance failed:', error);
+    return { success: false, error: 'Unable to accept this invitation right now.' };
+  }
+}
+
 export function getHouseholdInvitations({ householdId, ownerUserId }) {
   if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId)) return [];
   const household = database.prepare('SELECT id FROM households WHERE id = ? AND owner_user_id = ?').get(householdId, ownerUserId);

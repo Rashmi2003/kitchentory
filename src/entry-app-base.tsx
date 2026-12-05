@@ -219,6 +219,8 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
  const[ownerEmail,setOwnerEmail]=useState(String(user.email||''));
  const[editNames,setEditNames]=useState<string[]>([]);
  const[inviteEmail,setInviteEmail]=useState('');
+ const[invitePhone,setInvitePhone]=useState('');
+ const[generatedInvitation,setGeneratedInvitation]=useState<any|null>(null);
  const[invitationMessage,setInvitationMessage]=useState('');
  const[inviteMethod,setInviteMethod]=useState<'email'|'phone'|'link-code'|''>('');
  const[inviteModalOpen,setInviteModalOpen]=useState(false);
@@ -271,19 +273,28 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
  };
  const beginEdit=async(household:any)=>{
   setEditing(household);setEditNames(household.members.map((member:any)=>member.name));setError('');
-  setInviteEmail('');setInvitationMessage('');setInvitations([]);setInviteMethod('');setInviteModalOpen(false);
+  setInviteEmail('');setInvitePhone('');setGeneratedInvitation(null);setInvitationMessage('');setInvitations([]);setInviteMethod('');setInviteModalOpen(false);
   try{const response=await fetch('/api/households/'+household.id+'/invitations?ownerUserId='+encodeURIComponent(String(user.id)));const data=await response.json();if(response.ok&&data.success)setInvitations(data.invitations||[])}catch{}
  };
  const sendInvitation=async()=>{
-  setError('');setInvitationMessage('');
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail.trim()))return setError('Enter a valid email address.');
+  setError('');setInvitationMessage('');setGeneratedInvitation(null);
+  const payload:any={ownerUserId:user.id,method:inviteMethod};
+  if(inviteMethod==='email'){
+   if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(inviteEmail.trim()))return setError('Enter a valid email address.');
+   payload.email=inviteEmail.trim();
+  }else if(inviteMethod==='phone'){
+   if(!/^\\+?[1-9][\\d\\s()-]{6,19}$/.test(invitePhone.trim()))return setError('Enter a valid phone number.');
+   payload.phone=invitePhone.trim();
+  }else if(!['link','code'].includes(inviteMethod))return setError('Choose an invitation method.');
   setBusy(true);
   try{
-   const response=await fetch('/api/households/'+editing.id+'/invitations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ownerUserId:user.id,email:inviteEmail.trim()})});
+   const response=await fetch('/api/households/'+editing.id+'/invitations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
    const data=await response.json();if(!response.ok)throw new Error(data.error||'Unable to create invitation.');
-   setInvitations(current=>[data.invitation,...current]);
-   setInvitationMessage('Pending invitation created for '+data.invitation.email+'. It expires in 7 days. Email delivery is not configured locally.');
-   setInviteEmail('');
+   const invitation=data.invitation;
+   setInvitations(current=>[invitation,...current]);setGeneratedInvitation(invitation);
+   const who=invitation.email||invitation.phone||'a shareable invitation';
+   setInvitationMessage(data.message+' Expires in 7 days.');
+   setInviteEmail('');setInvitePhone('');
   }catch(err){setError(err instanceof Error?err.message:'Unable to create invitation.')}
   finally{setBusy(false)}
  };
@@ -329,22 +340,33 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
       <button className="primary" type="button" onClick={()=>{setInviteMethod('');setInviteModalOpen(true)}}>Send invite</button>
      </div>
      {invitationMessage&&<div className="success" role="status">{invitationMessage}</div>}
-     {invitations.length>0&&<div className="household-invitation-list"><h4>Invitations</h4>{invitations.map(invitation=><div className="account-member" key={invitation.id}><span>{invitation.email}</span><span className="member-role">{invitation.status}</span><small>Expires {new Date(invitation.expiresAt).toLocaleString()}</small></div>)}</div>}
+     {invitations.length>0&&<div className="household-invitation-list"><h4>Invitations</h4>{invitations.map(invitation=><div className="account-member" key={invitation.id}><span>{invitation.email||invitation.phone||'Shareable invitation'}</span><span className="member-role">{invitation.status}</span><small>Expires {new Date(invitation.expiresAt).toLocaleString()}</small></div>)}</div>}
      {inviteModalOpen&&<div className="modal-backdrop invite-modal-backdrop" role="presentation" onClick={e=>{if(e.target===e.currentTarget){setInviteModalOpen(false);setInviteMethod('')}}}>
       <div className="modal invite-method-modal" role="dialog" aria-modal="true" aria-labelledby="invite-modal-title">
        <div className="modal-head"><div><p className="eyebrow">HOUSEHOLD INVITATION</p><h2 id="invite-modal-title">{inviteMethod==='email'?'Invite by email':inviteMethod==='phone'?'Invite by phone':inviteMethod==='link-code'?'Invitation link or code':'Send an invitation'}</h2><p className="muted">{inviteMethod?'Choose how to continue your invitation.':'Choose how you would like to invite someone to '+editing.name+'.'}</p></div><button className="close" type="button" aria-label="Close invitation options" onClick={()=>{setInviteModalOpen(false);setInviteMethod('')}}>×</button></div>
        {!inviteMethod?<div className="invite-modal-options">
         <button className="invite-option" type="button" onClick={()=>setInviteMethod('email')}><span><b>Email</b><small>Invite using an email address</small></span><span aria-hidden="true">→</span></button>
-        <button className="invite-option" type="button" onClick={()=>setInviteMethod('phone')}><span><b>Phone</b><small>Invite using a phone number</small></span><span className="coming-soon">Coming soon</span></button>
-        <button className="invite-option" type="button" onClick={()=>setInviteMethod('link-code')}><span><b>Invitation link or code</b><small>Share a link or code with a member</small></span><span className="coming-soon">Coming soon</span></button>
+        <button className="invite-option" type="button" onClick={()=>setInviteMethod('phone')}><span><b>Phone</b><small>Invite using a phone number</small></span><span aria-hidden="true">→</span></button>
+        <button className="invite-option" type="button" onClick={()=>setInviteMethod('link')}><span><b>Invitation link</b><small>Generate a unique shareable link</small></span><span aria-hidden="true">→</span></button>
+        <button className="invite-option" type="button" onClick={()=>setInviteMethod('code')}><span><b>Invitation code</b><small>Generate a unique code</small></span><span aria-hidden="true">→</span></button>
        </div>:inviteMethod==='email'?<div className="invite-modal-content">
         <label>Email address<input type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="jordan.lee@kitchentory.test" required/></label>
         <p className="muted">The invitation will remain valid for seven days.</p>
-        <div className="household-form-actions"><button className="ghost" type="button" onClick={()=>{setInviteMethod('');setInvitationMessage('');setError('')}}>Back</button><button className="primary" type="button" disabled={busy} onClick={sendInvitation}>{busy?'Creating...':'Send email invite'}</button></div>
+        <div className="household-form-actions"><button className="ghost" type="button" onClick={()=>setInviteMethod('')}>Back</button><button className="primary" type="button" disabled={busy} onClick={sendInvitation}>{busy?'Creating...':'Create email invitation'}</button></div>
+       </div>:inviteMethod==='phone'?<div className="invite-modal-content">
+        <label>Phone number<input type="tel" value={invitePhone} onChange={e=>setInvitePhone(e.target.value)} placeholder="4085550131" required/></label>
+        <p className="muted">A phone invitation will be associated with this household. SMS delivery is not configured locally.</p>
+        <div className="household-form-actions"><button className="ghost" type="button" onClick={()=>setInviteMethod('')}>Back</button><button className="primary" type="button" disabled={busy} onClick={sendInvitation}>{busy?'Creating...':'Create phone invitation'}</button></div>
        </div>:<div className="invite-modal-content">
-        <p className="muted">{inviteMethod==='phone'?'Phone invitations will be available when TC-15 is implemented.':'Invitation links and codes will be available when TC-16 is implemented.'}</p>
-        <div className="household-form-actions"><button className="ghost" type="button" onClick={()=>setInviteMethod('')}>Back</button><button className="primary" type="button" onClick={()=>setInviteModalOpen(false)}>Close</button></div>
+        <p className="muted">Generate a unique {inviteMethod==='link'?'invitation link':'invitation code'} for {editing.name}. It remains valid for seven days.</p>
+        <div className="household-form-actions"><button className="ghost" type="button" onClick={()=>setInviteMethod('')}>Back</button><button className="primary" type="button" disabled={busy} onClick={sendInvitation}>{busy?'Generating...':'Generate '+(inviteMethod==='link'?'link':'code')}</button></div>
+        {generatedInvitation&&<div className="generated-invitation-result">
+         {generatedInvitation.url&&<label>Invitation link<div className="generated-value"><input readOnly value={generatedInvitation.url}/><button className="ghost" type="button" onClick={()=>navigator.clipboard?.writeText(generatedInvitation.url)}>Copy</button></div></label>}
+         {generatedInvitation.code&&<label>Invitation code<div className="generated-value"><input readOnly value={generatedInvitation.code}/><button className="ghost" type="button" onClick={()=>navigator.clipboard?.writeText(generatedInvitation.code)}>Copy</button></div></label>}
+         <p className="success">Created and associated with {generatedInvitation.householdName}. Expires {new Date(generatedInvitation.expiresAt).toLocaleString()}.</p>
+        </div>}
        </div>}
+
       </div>
      </div>}
     </section>

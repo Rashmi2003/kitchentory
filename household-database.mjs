@@ -2,22 +2,58 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 
-const databasePath = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  'data',
-  'kitchentory_app.sqlite'
-);
-
+const databasePath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'data', 'kitchentory_app.sqlite');
 const database = new Database(databasePath);
 
 database.exec(`
   CREATE TABLE IF NOT EXISTS households (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
-    owner_user_id INTEGER NOT NULL UNIQUE REFERENCES users(id),
+    owner_user_id INTEGER NOT NULL REFERENCES users(id),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
+`);
 
+// Upgrade databases created by the earlier one-household-per-owner schema.
+const uniqueOwnerIndex = database.prepare('PRAGMA index_list(households)').all()
+  .filter(index => index.unique)
+  .some(index => database.prepare(`PRAGMA index_info("${index.name}")`).all().some(column => column.name === 'owner_user_id'));
+
+if (uniqueOwnerIndex) {
+  database.pragma('foreign_keys = OFF');
+  database.exec(`
+    BEGIN;
+    CREATE TABLE households_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      owner_user_id INTEGER NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    INSERT INTO households_new (id, name, owner_user_id, created_at)
+      SELECT id, name, owner_user_id, created_at FROM households;
+
+    CREATE TABLE household_members_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      household_id INTEGER NOT NULL REFERENCES households_new(id) ON DELETE CASCADE,
+      user_id INTEGER REFERENCES users(id),
+      name TEXT NOT NULL,
+      email TEXT,
+      role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    INSERT INTO household_members_new (id, household_id, user_id, name, email, role, created_at)
+      SELECT id, household_id, user_id, name, email, role, created_at FROM household_members;
+
+    DROP TABLE household_members;
+    DROP TABLE households;
+    ALTER TABLE households_new RENAME TO households;
+    ALTER TABLE household_members_new RENAME TO household_members;
+    COMMIT;
+  `);
+  database.pragma('foreign_keys = ON');
+}
+
+database.exec(`
   CREATE TABLE IF NOT EXISTS household_members (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
@@ -27,91 +63,86 @@ database.exec(`
     role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
-
-  CREATE INDEX IF NOT EXISTS idx_household_members_household_id
-    ON household_members(household_id);
+  CREATE INDEX IF NOT EXISTS idx_household_members_household_id ON household_members(household_id);
 `);
+
+function normalizeNames(memberNames) {
+  return Array.isArray(memberNames)
+    ? memberNames.map(value => typeof value === 'string' ? value.trim() : '')
+    : [];
+}
+
+function householdWithMembers(householdId) {
+  const household = database.prepare('SELECT id, name, owner_user_id AS ownerUserId FROM households WHERE id = ?').get(householdId);
+  if (!household) return null;
+  household.members = database.prepare(
+    'SELECT id, name, email, role FROM household_members WHERE household_id = ? ORDER BY CASE role WHEN \'owner\' THEN 0 ELSE 1 END, id'
+  ).all(householdId);
+  return household;
+}
 
 export function createHousehold({ name, ownerUserId, ownerName, ownerEmail, memberNames }) {
   const normalizedName = typeof name === 'string' ? name.trim() : '';
   const normalizedOwnerName = typeof ownerName === 'string' ? ownerName.trim() : '';
   const normalizedOwnerEmail = typeof ownerEmail === 'string' ? ownerEmail.trim().toLowerCase() : '';
-  const names = Array.isArray(memberNames)
-    ? memberNames.map(memberName => typeof memberName === 'string' ? memberName.trim() : '')
-    : [];
+  const names = normalizeNames(memberNames);
 
-  if (!normalizedName || !normalizedOwnerName || !normalizedOwnerEmail || !Number.isInteger(ownerUserId)) {
+  if (!normalizedName || normalizedName.length > 100 || !normalizedOwnerName || !normalizedOwnerEmail || !Number.isInteger(ownerUserId)) {
     return { success: false, error: 'Household name and owner information are required.' };
   }
-
-  if (names.length < 1 || names.some(memberName => !memberName)) {
-    return { success: false, error: 'Enter a name for every household member.' };
+  if (names.length < 1 || names.length > 20 || names.some(memberName => !memberName)) {
+    return { success: false, error: 'Enter between 1 and 20 household member names.' };
   }
-
   if (names[0].toLowerCase() !== normalizedOwnerName.toLowerCase()) {
     return { success: false, error: 'The first member must be the household owner.' };
   }
 
   const owner = database.prepare('SELECT id, name, email FROM users WHERE id = ? AND email = ?').get(ownerUserId, normalizedOwnerEmail);
-  if (!owner) {
-    return { success: false, error: 'The signed-in account could not be verified.' };
-  }
+  if (!owner) return { success: false, error: 'The signed-in account could not be verified.' };
 
-  const existingHousehold = database.prepare('SELECT id FROM households WHERE owner_user_id = ?').get(ownerUserId);
-  if (existingHousehold) {
-    return { success: false, error: 'This account already owns a household.' };
+  const transaction = database.transaction(() => {
+    const result = database.prepare('INSERT INTO households (name, owner_user_id) VALUES (?, ?)').run(normalizedName, ownerUserId);
+    const householdId = Number(result.lastInsertRowid);
+    const insert = database.prepare('INSERT INTO household_members (household_id, user_id, name, email, role) VALUES (?, ?, ?, ?, ?)');
+    names.forEach((memberName, index) => insert.run(
+      householdId, index === 0 ? ownerUserId : null, memberName,
+      index === 0 ? normalizedOwnerEmail : null, index === 0 ? 'owner' : 'member'
+    ));
+    database.prepare('UPDATE users SET role = ? WHERE id = ?').run('owner', ownerUserId);
+    return householdWithMembers(householdId);
+  });
+
+  return { success: true, household: transaction() };
+}
+
+export function getHouseholdsForOwner(ownerUserId) {
+  return database.prepare('SELECT id FROM households WHERE owner_user_id = ? ORDER BY created_at, id').all(ownerUserId)
+    .map(row => householdWithMembers(row.id));
+}
+
+export function updateHouseholdMembers({ householdId, ownerUserId, memberNames }) {
+  const names = normalizeNames(memberNames);
+  if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId)) {
+    return { success: false, error: 'A valid household and owner are required.' };
+  }
+  if (names.length < 1 || names.length > 20 || names.some(memberName => !memberName)) {
+    return { success: false, error: 'Enter between 1 and 20 household member names.' };
+  }
+  const household = database.prepare('SELECT id FROM households WHERE id = ? AND owner_user_id = ?').get(householdId, ownerUserId);
+  if (!household) return { success: false, error: 'Household not found or you are not its owner.' };
+
+  const owner = database.prepare('SELECT id, name, email FROM users WHERE id = ?').get(ownerUserId);
+  if (names[0].toLowerCase() !== owner.name.trim().toLowerCase()) {
+    return { success: false, error: 'The first member must remain the household owner.' };
   }
 
   const transaction = database.transaction(() => {
-    const result = database.prepare(
-      'INSERT INTO households (name, owner_user_id) VALUES (?, ?)'
-    ).run(normalizedName, ownerUserId);
-
-    const householdId = Number(result.lastInsertRowid);
-    const insertMember = database.prepare(
-      'INSERT INTO household_members (household_id, user_id, name, email, role) VALUES (?, ?, ?, ?, ?)'
-    );
-
-    names.forEach((memberName, index) => {
-      insertMember.run(
-        householdId,
-        index === 0 ? ownerUserId : null,
-        memberName,
-        index === 0 ? normalizedOwnerEmail : null,
-        index === 0 ? 'owner' : 'member'
-      );
-    });
-
-    database.prepare('UPDATE users SET role = ? WHERE id = ?').run('owner', ownerUserId);
-
-    return {
-      id: householdId,
-      name: normalizedName,
-      ownerUserId,
-      members: names.map((memberName, index) => ({
-        name: memberName,
-        role: index === 0 ? 'owner' : 'member'
-      }))
-    };
+    database.prepare('DELETE FROM household_members WHERE household_id = ? AND role != ?').run(householdId, 'owner');
+    database.prepare('UPDATE household_members SET name = ?, email = ? WHERE household_id = ? AND role = ?')
+      .run(owner.name, owner.email, householdId, 'owner');
+    const insert = database.prepare('INSERT INTO household_members (household_id, user_id, name, email, role) VALUES (?, NULL, ?, NULL, ?)');
+    names.slice(1).forEach(memberName => insert.run(householdId, memberName, 'member'));
+    return householdWithMembers(householdId);
   });
-
-  try {
-    return { success: true, household: transaction() };
-  } catch (error) {
-    if (error?.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-      return { success: false, error: 'This account already owns a household.' };
-    }
-    throw error;
-  }
-}
-
-export function getHouseholdForUser(userId) {
-  return database.prepare(`
-    SELECT h.id, h.name, h.owner_user_id AS ownerUserId,
-           hm.name AS memberName, hm.email AS memberEmail, hm.role AS memberRole
-    FROM households h
-    JOIN household_members hm ON hm.household_id = h.id
-    WHERE h.owner_user_id = ? OR hm.user_id = ?
-    ORDER BY hm.id
-  `).all(userId, userId);
+  return { success: true, household: transaction() };
 }

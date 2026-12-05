@@ -341,7 +341,7 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
      </div>
      {invitationMessage&&<div className="success" role="status">{invitationMessage}</div>}
      {invitations.length>0&&<div className="household-invitation-list"><h4>Invitations</h4>{invitations.map(invitation=><div className="account-member" key={invitation.id}><span>{invitation.email||invitation.phone||'Shareable invitation'}</span><span className="member-role">{invitation.status}</span><small>Expires {new Date(invitation.expiresAt).toLocaleString()}</small></div>)}</div>}
-     {inviteModalOpen&&<div className="modal-backdrop invite-modal-backdrop" role="presentation" onClick={e=>{if(e.target===e.currentTarget){setInviteModalOpen(false);setInviteMethod('')}}}>
+     {inviteModalOpen&&!['link','code'].includes(inviteMethod)&&<div className="modal-backdrop invite-modal-backdrop" role="presentation" onClick={e=>{if(e.target===e.currentTarget){setInviteModalOpen(false);setInviteMethod('')}}}>
       <div className="modal invite-method-modal" role="dialog" aria-modal="true" aria-labelledby="invite-modal-title">
        <div className="modal-head"><div><p className="eyebrow">HOUSEHOLD INVITATION</p><h2 id="invite-modal-title">{inviteMethod==='email'?'Invite by email':inviteMethod==='phone'?'Invite by phone':inviteMethod==='link'?'Invitation link':inviteMethod==='code'?'Invitation code':'Send an invitation'}</h2><p className="muted">{inviteMethod?'Choose how to continue your invitation.':'Choose how you would like to invite someone to '+editing.name+'.'}</p></div><button className="close" type="button" aria-label="Close invitation options" onClick={()=>{setInviteModalOpen(false);setInviteMethod('')}}>×</button></div>
        {!inviteMethod?<div className="invite-modal-options">
@@ -369,6 +369,20 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
 
       </div>
      </div>}
+    {inviteModalOpen&&inviteMethod==='link'&&<div className="modal-backdrop invite-modal-backdrop" role="presentation" onClick={e=>{if(e.target===e.currentTarget){setInviteModalOpen(false);setInviteMethod('')}}}>
+     <div className="modal invite-method-modal" role="dialog" aria-modal="true" aria-labelledby="invite-link-title">
+      <div className="modal-head"><div><p className="eyebrow">HOUSEHOLD INVITATION</p><h2 id="invite-link-title">Create invitation link</h2><p className="muted">Generate a unique link for {editing.name}.</p></div><button className="close" type="button" aria-label="Close link invitation" onClick={()=>{setInviteModalOpen(false);setInviteMethod('')}}>×</button></div>
+      <p className="muted">This link will be valid for seven days.</p>
+      {!generatedInvitation?.url?<div className="household-form-actions"><button className="ghost" type="button" onClick={()=>setInviteMethod('')}>Back to options</button><button className="primary" type="button" disabled={busy} onClick={sendInvitation}>{busy?'Generating...':'Generate link'}</button></div>:<div className="generated-invitation-result"><label>Invitation link<div className="generated-value"><input readOnly value={generatedInvitation.url}/><button className="ghost" type="button" onClick={()=>navigator.clipboard?.writeText(generatedInvitation.url)}>Copy link</button></div></label><p className="success">Link created. Expires {new Date(generatedInvitation.expiresAt).toLocaleString()}.</p><div className="household-form-actions"><button className="primary" type="button" onClick={()=>{setInviteModalOpen(false);setInviteMethod('')}}>Done</button></div></div>}
+     </div>
+    </div>}
+    {inviteModalOpen&&inviteMethod==='code'&&<div className="modal-backdrop invite-modal-backdrop" role="presentation" onClick={e=>{if(e.target===e.currentTarget){setInviteModalOpen(false);setInviteMethod('')}}}>
+     <div className="modal invite-method-modal" role="dialog" aria-modal="true" aria-labelledby="invite-code-title">
+      <div className="modal-head"><div><p className="eyebrow">HOUSEHOLD INVITATION</p><h2 id="invite-code-title">Create invitation code</h2><p className="muted">Generate a unique code for {editing.name}.</p></div><button className="close" type="button" aria-label="Close code invitation" onClick={()=>{setInviteModalOpen(false);setInviteMethod('')}}>×</button></div>
+      <p className="muted">This code will be valid for seven days.</p>
+      {!generatedInvitation?.code?<div className="household-form-actions"><button className="ghost" type="button" onClick={()=>setInviteMethod('')}>Back to options</button><button className="primary" type="button" disabled={busy} onClick={sendInvitation}>{busy?'Generating...':'Generate code'}</button></div>:<div className="generated-invitation-result"><label>Invitation code<div className="generated-value"><input readOnly value={generatedInvitation.code}/><button className="ghost" type="button" onClick={()=>navigator.clipboard?.writeText(generatedInvitation.code)}>Copy code</button></div></label><p className="success">Code created. Expires {new Date(generatedInvitation.expiresAt).toLocaleString()}.</p><div className="household-form-actions"><button className="primary" type="button" onClick={()=>{setInviteModalOpen(false);setInviteMethod('')}}>Done</button></div></div>}
+     </div>
+    </div>}
     </section>
     <div className="household-member-fields edit-member-fields">{editNames.map((member,index)=><div className="editable-member-row" key={index}><label><span>Member {index+1}{index===0?' · Owner':''}</span><input value={member} onChange={e=>setEditNames(current=>current.map((value,i)=>i===index?e.target.value:value))} required readOnly={index===0}/></label>{index>0&&<button className="remove-member" type="button" aria-label={'Remove '+member} onClick={()=>setEditNames(current=>current.filter((_,i)=>i!==index))}>×</button>}</div>)}</div>
 

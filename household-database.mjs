@@ -44,8 +44,8 @@ export function createHousehold({ name, ownerUserId, ownerName, ownerEmail, memb
     return { success: false, error: 'Household name and owner information are required.' };
   }
 
-  if (names.length !== 3 || names.some(memberName => !memberName)) {
-    return { success: false, error: 'Enter exactly three household member names.' };
+  if (names.length < 1 || names.some(memberName => !memberName)) {
+    return { success: false, error: 'Enter a name for every household member.' };
   }
 
   if (names[0].toLowerCase() !== normalizedOwnerName.toLowerCase()) {

@@ -1,11 +1,12 @@
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 
 const databasePath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'data', 'kitchentory_recipes.sqlite');
 let database;
 let databaseError = null;
-try { database = new Database(databasePath, { readonly: true }); } catch (error) { databaseError = error; }
+try { database = new Database(databasePath); } catch (error) { databaseError = error; }
 
 const normalize = value => String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ');
 const sameIngredient = (left, right) => { const a = normalize(left).replace(/s$/, ''); const b = normalize(right).replace(/s$/, ''); return a === b || a.includes(b) || b.includes(a); };
@@ -58,3 +59,68 @@ export function getDatabaseRecipes(payload = {}) {
 }
 
 export const recipeDatabasePath = databasePath;
+
+export function createManualRecipe({ title, ingredients, instructions, dietary = [], allergens = [], equipment = [], image = '' }) {
+  if (!database) throw new Error('Recipe database unavailable.');
+  const id = `manual-${crypto.randomUUID()}`;
+  const sourceUrl = `local://manual/${id}`;
+  const insert = database.transaction(() => {
+    database.prepare('INSERT INTO recipes (id,title,description,cuisine,image_url,servings,prep_minutes,cook_minutes,total_minutes,source_name,source_url) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(id, title, 'Manual recipe created from your inventory.', 'Manual', image, 1, 0, 0, 0, 'Kitchentory manual recipe', sourceUrl);
+    const ingredientInsert = database.prepare('INSERT INTO recipe_ingredients (recipe_id,position,name,quantity) VALUES (?,?,?,?)');
+    ingredients.forEach((name, index) => ingredientInsert.run(id, index + 1, name, 'As needed'));
+    const instructionInsert = database.prepare('INSERT INTO recipe_instructions (recipe_id,position,instruction) VALUES (?,?,?)');
+    instructions.forEach((instruction, index) => instructionInsert.run(id, index + 1, instruction));
+    const dietaryInsert = database.prepare('INSERT INTO recipe_dietary (recipe_id,label) VALUES (?,?)');
+    dietary.forEach(label => dietaryInsert.run(id, label));
+    const allergenInsert = database.prepare('INSERT INTO recipe_allergens (recipe_id,label) VALUES (?,?)');
+    allergens.forEach(label => allergenInsert.run(id, label));
+    const equipmentInsert = database.prepare('INSERT INTO recipe_equipment (recipe_id,label) VALUES (?,?)');
+    equipment.forEach(label => equipmentInsert.run(id, label));
+  });
+  insert();
+  return rowsForRecipe(database.prepare('SELECT * FROM recipes WHERE id = ?').get(id));
+}
+
+export function getManualRecipes() {
+  if (!database) return [];
+  return database.prepare("SELECT * FROM recipes WHERE source_name = 'Kitchentory manual recipe' ORDER BY rowid DESC").all().map(rowsForRecipe);
+}
+
+export function updateManualRecipe({ id, title, ingredients, instructions, dietary = [], allergens = [], equipment = [], image }) {
+  if (!database) throw new Error('Recipe database unavailable.');
+  const update = database.transaction(() => {
+    const existing = database.prepare("SELECT id FROM recipes WHERE id = ? AND source_name = 'Kitchentory manual recipe'").get(id);
+    if (!existing) return false;
+    if (typeof image === 'string') database.prepare('UPDATE recipes SET title = ?, image_url = ? WHERE id = ?').run(title, image, id);
+    else database.prepare('UPDATE recipes SET title = ? WHERE id = ?').run(title, id);
+    for (const table of ['recipe_ingredients', 'recipe_instructions', 'recipe_dietary', 'recipe_allergens', 'recipe_equipment']) {
+      database.prepare(`DELETE FROM ${table} WHERE recipe_id = ?`).run(id);
+    }
+    const ingredientInsert = database.prepare('INSERT INTO recipe_ingredients (recipe_id,position,name,quantity) VALUES (?,?,?,?)');
+    ingredients.forEach((name, index) => ingredientInsert.run(id, index + 1, name, 'As needed'));
+    const instructionInsert = database.prepare('INSERT INTO recipe_instructions (recipe_id,position,instruction) VALUES (?,?,?)');
+    instructions.forEach((instruction, index) => instructionInsert.run(id, index + 1, instruction));
+    const dietaryInsert = database.prepare('INSERT INTO recipe_dietary (recipe_id,label) VALUES (?,?)');
+    dietary.forEach(label => dietaryInsert.run(id, label));
+    const allergenInsert = database.prepare('INSERT INTO recipe_allergens (recipe_id,label) VALUES (?,?)');
+    allergens.forEach(label => allergenInsert.run(id, label));
+    const equipmentInsert = database.prepare('INSERT INTO recipe_equipment (recipe_id,label) VALUES (?,?)');
+    equipment.forEach(label => equipmentInsert.run(id, label));
+    return true;
+  });
+  if (!update()) return null;
+  return rowsForRecipe(database.prepare('SELECT * FROM recipes WHERE id = ?').get(id));
+}
+
+export function deleteManualRecipe(id) {
+  if (!database) throw new Error('Recipe database unavailable.');
+  const remove = database.transaction(() => {
+    database.prepare('DELETE FROM recipe_ingredients WHERE recipe_id = ?').run(id);
+    database.prepare('DELETE FROM recipe_instructions WHERE recipe_id = ?').run(id);
+    database.prepare('DELETE FROM recipe_dietary WHERE recipe_id = ?').run(id);
+    database.prepare('DELETE FROM recipe_allergens WHERE recipe_id = ?').run(id);
+    database.prepare('DELETE FROM recipe_equipment WHERE recipe_id = ?').run(id);
+    return database.prepare("DELETE FROM recipes WHERE id = ? AND source_name = 'Kitchentory manual recipe'").run(id).changes;
+  });
+  return remove() > 0;
+}

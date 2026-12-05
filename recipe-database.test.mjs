@@ -8,7 +8,7 @@ const preferences = { dietaryRestrictions: [], allergies: [], preferredCuisine: 
 
 describe('SQLite recipe database recommendations', () => {
   it('has 60 complete database recipes', () => {
-    expect(db.prepare('SELECT COUNT(*) AS count FROM recipes').get().count).toBe(60);
+    expect(db.prepare("SELECT COUNT(*) AS count FROM recipes WHERE source_name != 'Kitchentory manual recipe'").get().count).toBe(60);
     expect(db.prepare('SELECT COUNT(*) AS count FROM recipe_instructions').get().count).toBeGreaterThanOrEqual(240);
   });
 

@@ -57,3 +57,27 @@
  .household-modal{padding:20px}
  .household-modal .modal-head h2{font-size:23px}
 }
+
+
+/* Multiple household management */
+.account-section-heading{align-items:center;margin-bottom:16px}
+.account-section-heading>button{white-space:nowrap}
+.household-list{display:grid;gap:14px}
+.household-list-card{border:1px solid #e4eae2;border-radius:13px;padding:17px;background:#fff}
+.household-list-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.household-list-heading h3{margin:0 0 4px;font-size:17px}
+.household-list-heading p{margin:0;font-size:13px}
+.household-edit-button{white-space:nowrap}
+.member-role{margin-left:auto;color:#6b806f;background:#edf4e8;border-radius:20px;padding:4px 8px;font-size:11px;font-weight:700}
+.edit-member-fields{grid-template-columns:1fr;gap:10px}
+.editable-member-row{display:grid;grid-template-columns:minmax(0,1fr) 38px;align-items:end;gap:9px}
+.editable-member-row label{min-width:0}
+.remove-member{height:42px;border-radius:9px;background:#fbecec;color:#a13d3d;font-size:22px;line-height:1}
+.add-household-member{justify-self:start;padding:8px 0}
+@media(max-width:600px){
+ .account-section-heading{align-items:flex-start;flex-direction:column}
+ .account-section-heading>button{width:100%}
+ .household-list-card{padding:14px}
+ .household-list-heading{align-items:flex-start;flex-direction:column}
+ .household-edit-button{width:100%}
+}

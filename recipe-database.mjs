@@ -86,6 +86,31 @@ export function getManualRecipes() {
   return database.prepare("SELECT * FROM recipes WHERE source_name = 'Kitchentory manual recipe' ORDER BY rowid DESC").all().map(rowsForRecipe);
 }
 
+export function updateManualRecipe({ id, title, ingredients, instructions, dietary = [], allergens = [], equipment = [] }) {
+  if (!database) throw new Error('Recipe database unavailable.');
+  const update = database.transaction(() => {
+    const existing = database.prepare("SELECT id FROM recipes WHERE id = ? AND source_name = 'Kitchentory manual recipe'").get(id);
+    if (!existing) return false;
+    database.prepare('UPDATE recipes SET title = ? WHERE id = ?').run(title, id);
+    for (const table of ['recipe_ingredients', 'recipe_instructions', 'recipe_dietary', 'recipe_allergens', 'recipe_equipment']) {
+      database.prepare(`DELETE FROM ${table} WHERE recipe_id = ?`).run(id);
+    }
+    const ingredientInsert = database.prepare('INSERT INTO recipe_ingredients (recipe_id,position,name,quantity) VALUES (?,?,?,?)');
+    ingredients.forEach((name, index) => ingredientInsert.run(id, index + 1, name, 'As needed'));
+    const instructionInsert = database.prepare('INSERT INTO recipe_instructions (recipe_id,position,instruction) VALUES (?,?,?)');
+    instructions.forEach((instruction, index) => instructionInsert.run(id, index + 1, instruction));
+    const dietaryInsert = database.prepare('INSERT INTO recipe_dietary (recipe_id,label) VALUES (?,?)');
+    dietary.forEach(label => dietaryInsert.run(id, label));
+    const allergenInsert = database.prepare('INSERT INTO recipe_allergens (recipe_id,label) VALUES (?,?)');
+    allergens.forEach(label => allergenInsert.run(id, label));
+    const equipmentInsert = database.prepare('INSERT INTO recipe_equipment (recipe_id,label) VALUES (?,?)');
+    equipment.forEach(label => equipmentInsert.run(id, label));
+    return true;
+  });
+  if (!update()) return null;
+  return rowsForRecipe(database.prepare('SELECT * FROM recipes WHERE id = ?').get(id));
+}
+
 export function deleteManualRecipe(id) {
   if (!database) throw new Error('Recipe database unavailable.');
   const remove = database.transaction(() => {

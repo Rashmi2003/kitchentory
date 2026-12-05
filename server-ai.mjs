@@ -1,7 +1,7 @@
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'node:path';
-import { createManualRecipe, databaseStatus, deleteManualRecipe, getDatabaseRecipes, getManualRecipes } from './recipe-database.mjs';
+import { createManualRecipe, databaseStatus, deleteManualRecipe, getDatabaseRecipes, getManualRecipes, updateManualRecipe } from './recipe-database.mjs';
 import { registerUser, authenticateUser, createPasswordResetToken, resetUserPassword } from './auth-database.mjs';
 import { createHousehold, getHouseholdsForOwner, updateHouseholdMembers, deleteHousehold, updateHouseholdPreferences, createHouseholdInvitation, getHouseholdInvitations, getHouseholdInvitationByToken, acceptHouseholdInvitation } from './household-database.mjs';
 
@@ -290,6 +290,22 @@ app.post('/api/recipes/manual', (req, res) => {
   if (!title) return res.status(400).json({ error: 'title_required', message: 'Recipe title is missing.' });
   if (!instructions.length) return res.status(400).json({ error: 'instructions_required', message: 'Add at least one instruction before saving.' });
   try { return res.status(201).json({ recipe: createManualRecipe({ title, ingredients, instructions, dietary, allergens, equipment }) }); } catch { return res.status(503).json({ error: 'database_unavailable', message: 'Recipe database unavailable.' }); }
+});
+
+app.put('/api/recipes/manual/:id', (req, res) => {
+  const title = String(req.body?.title || '').trim();
+  const ingredients = Array.isArray(req.body?.ingredients) ? req.body.ingredients.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const instructions = Array.isArray(req.body?.instructions) ? req.body.instructions.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const dietary = Array.isArray(req.body?.dietary) ? req.body.dietary.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const allergens = Array.isArray(req.body?.allergens) ? req.body.allergens.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const equipment = Array.isArray(req.body?.equipment) ? req.body.equipment.map(String).map(value => value.trim()).filter(Boolean) : [];
+  if (!title) return res.status(400).json({ error: 'Recipe title is missing.', code: 'title_required' });
+  if (!instructions.length) return res.status(400).json({ error: 'Add at least one instruction before saving.', code: 'instructions_required' });
+  try {
+    const recipe = updateManualRecipe({ id: req.params.id, title, ingredients, instructions, dietary, allergens, equipment });
+    if (!recipe) return res.status(404).json({ error: 'Manual recipe not found.', code: 'manual_recipe_not_found' });
+    return res.json({ recipe });
+  } catch { return res.status(503).json({ error: 'Recipe database unavailable.', code: 'database_unavailable' }); }
 });
 
 app.delete('/api/recipes/manual/:id', (req, res) => {

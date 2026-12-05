@@ -93,16 +93,46 @@ database.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
     invited_by_user_id INTEGER NOT NULL REFERENCES users(id),
-    email TEXT NOT NULL,
+    method TEXT NOT NULL DEFAULT 'email' CHECK (method IN ('email', 'phone', 'link', 'code')),
+    email TEXT,
+    phone TEXT,
     token TEXT NOT NULL UNIQUE,
+    code TEXT UNIQUE,
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined', 'expired', 'cancelled')),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     expires_at TEXT NOT NULL
   );
-  CREATE UNIQUE INDEX IF NOT EXISTS idx_household_pending_invitation_email
-    ON household_invitations(household_id, email) WHERE status = 'pending';
 `);
 
+const invitationColumns = database.prepare('PRAGMA table_info(household_invitations)').all();
+if (invitationColumns.length && (invitationColumns.find(column => column.name === 'email')?.notnull || !invitationColumns.some(column => column.name === 'method'))) {
+  database.exec(`
+    ALTER TABLE household_invitations RENAME TO household_invitations_legacy;
+    CREATE TABLE household_invitations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+      invited_by_user_id INTEGER NOT NULL REFERENCES users(id),
+      method TEXT NOT NULL DEFAULT 'email' CHECK (method IN ('email', 'phone', 'link', 'code')),
+      email TEXT,
+      phone TEXT,
+      token TEXT NOT NULL UNIQUE,
+      code TEXT UNIQUE,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined', 'expired', 'cancelled')),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      expires_at TEXT NOT NULL
+    );
+    INSERT INTO household_invitations (id, household_id, invited_by_user_id, method, email, token, status, created_at, expires_at)
+      SELECT id, household_id, invited_by_user_id, 'email', email, token, status, created_at, expires_at
+      FROM household_invitations_legacy;
+    DROP TABLE household_invitations_legacy;
+  `);
+}
+database.exec(`
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_household_pending_invitation_email
+    ON household_invitations(household_id, email) WHERE status = 'pending' AND email IS NOT NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_household_pending_invitation_phone
+    ON household_invitations(household_id, phone) WHERE status = 'pending' AND phone IS NOT NULL;
+`);
 database.exec(`
   CREATE TABLE IF NOT EXISTS household_preferences (
     household_id INTEGER PRIMARY KEY REFERENCES households(id) ON DELETE CASCADE,
@@ -205,56 +235,64 @@ export function createHousehold({ name, ownerUserId, ownerName, ownerEmail, memb
   }
 }
 
-export function createHouseholdInvitation({ householdId, ownerUserId, email }) {
+export function createHouseholdInvitation({ householdId, ownerUserId, method, email, phone }) {
+  const allowedMethods = new Set(['email', 'phone', 'link', 'code']);
+  const normalizedMethod = allowedMethods.has(method) ? method : '';
   const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-  if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId) ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+  const normalizedPhone = typeof phone === 'string' ? phone.replace(/[\\s()-]/g, '') : '';
+  if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId) || !normalizedMethod) {
+    return { success: false, error: 'A valid household, owner, and invitation method are required.' };
+  }
+  if (normalizedMethod === 'email' && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
     return { success: false, error: 'Enter a valid email address.' };
   }
-  const household = database.prepare(
-    'SELECT id, name FROM households WHERE id = ? AND owner_user_id = ?'
-  ).get(householdId, ownerUserId);
+  if (normalizedMethod === 'phone' && !/^\\+?[1-9]\\d{7,14}$/.test(normalizedPhone)) {
+    return { success: false, error: 'Enter a valid phone number, including country code if needed.' };
+  }
+  const household = database.prepare('SELECT id, name FROM households WHERE id = ? AND owner_user_id = ?').get(householdId, ownerUserId);
   if (!household) return { success: false, error: 'Household not found or you are not its owner.' };
-  const existingMember = database.prepare(
-    'SELECT id FROM household_members WHERE household_id = ? AND lower(email) = ?'
-  ).get(householdId, normalizedEmail);
-  if (existingMember) return { success: false, error: 'That email address is already a household member.' };
   database.prepare("UPDATE household_invitations SET status = 'expired' WHERE household_id = ? AND status = 'pending' AND expires_at <= datetime('now')").run(householdId);
-  const existingInvitation = database.prepare(
-    "SELECT id FROM household_invitations WHERE household_id = ? AND email = ? AND status = 'pending' AND expires_at > datetime('now')"
-  ).get(householdId, normalizedEmail);
-  if (existingInvitation) return { success: false, error: 'A pending invitation already exists for that email address.' };
+
+  if (normalizedMethod === 'email') {
+    const member = database.prepare('SELECT id FROM household_members WHERE household_id = ? AND lower(email) = ?').get(householdId, normalizedEmail);
+    if (member) return { success: false, error: 'That email address is already a household member.' };
+    const duplicate = database.prepare("SELECT id FROM household_invitations WHERE household_id = ? AND email = ? AND status = 'pending'").get(householdId, normalizedEmail);
+    if (duplicate) return { success: false, error: 'A pending invitation already exists for that email address.' };
+  }
+  if (normalizedMethod === 'phone') {
+    const duplicate = database.prepare("SELECT id FROM household_invitations WHERE household_id = ? AND phone = ? AND status = 'pending'").get(householdId, normalizedPhone);
+    if (duplicate) return { success: false, error: 'A pending invitation already exists for that phone number.' };
+  }
 
   const token = randomBytes(32).toString('hex');
+  const code = normalizedMethod === 'code' ? randomBytes(5).toString('hex').toUpperCase() : null;
   const createdAt = new Date();
   const expiresAt = new Date(createdAt.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  const storedEmail = normalizedMethod === 'email' ? normalizedEmail : null;
+  const storedPhone = normalizedMethod === 'phone' ? normalizedPhone : null;
   try {
     const result = database.prepare(`
-      INSERT INTO household_invitations (household_id, invited_by_user_id, email, token, status, expires_at)
-      VALUES (?, ?, ?, ?, 'pending', ?)
-    `).run(householdId, ownerUserId, normalizedEmail, token, expiresAt);
+      INSERT INTO household_invitations (household_id, invited_by_user_id, method, email, phone, token, code, status, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+    `).run(householdId, ownerUserId, normalizedMethod, storedEmail, storedPhone, token, code, expiresAt);
     return { success: true, invitation: {
       id: Number(result.lastInsertRowid), householdId, householdName: household.name,
-      email: normalizedEmail, status: 'pending', createdAt: createdAt.toISOString(), expiresAt
+      method: normalizedMethod, email: storedEmail, phone: storedPhone, token, code,
+      status: 'pending', createdAt: createdAt.toISOString(), expiresAt
     }};
   } catch (error) {
-    if (error?.code === 'SQLITE_CONSTRAINT_UNIQUE') return { success: false, error: 'A pending invitation already exists for that email address.' };
+    if (error?.code === 'SQLITE_CONSTRAINT_UNIQUE') return { success: false, error: 'A pending invitation already exists for that recipient.' };
     throw error;
   }
 }
 
 export function getHouseholdInvitations({ householdId, ownerUserId }) {
   if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId)) return [];
-  const household = database.prepare(
-    'SELECT id FROM households WHERE id = ? AND owner_user_id = ?'
-  ).get(householdId, ownerUserId);
+  const household = database.prepare('SELECT id FROM households WHERE id = ? AND owner_user_id = ?').get(householdId, ownerUserId);
   if (!household) return [];
-  database.prepare(`
-    UPDATE household_invitations SET status = 'expired'
-    WHERE household_id = ? AND status = 'pending' AND expires_at <= datetime('now')
-  `).run(householdId);
+  database.prepare("UPDATE household_invitations SET status = 'expired' WHERE household_id = ? AND status = 'pending' AND expires_at <= datetime('now')").run(householdId);
   return database.prepare(`
-    SELECT id, email, status, created_at AS createdAt, expires_at AS expiresAt
+    SELECT id, method, email, phone, token, code, status, created_at AS createdAt, expires_at AS expiresAt
     FROM household_invitations WHERE household_id = ? ORDER BY created_at DESC, id DESC
   `).all(householdId);
 }

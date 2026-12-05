@@ -186,7 +186,7 @@ function householdWithMembers(householdId) {
   return household;
 }
 
-export function createHousehold({ name, ownerUserId, ownerName, ownerEmail, memberNames }) {
+export function createHousehold({ name, ownerUserId, ownerName, ownerEmail, memberNames, memberEmails }) {
   const normalizedName = typeof name === 'string' ? name.trim() : '';
   const normalizedOwnerName = typeof ownerName === 'string' ? ownerName.trim() : '';
   const normalizedOwnerEmail = typeof ownerEmail === 'string' ? ownerEmail.trim().toLowerCase() : '';
@@ -197,6 +197,16 @@ export function createHousehold({ name, ownerUserId, ownerName, ownerEmail, memb
   }
   if (names.length < 1 || names.length > 20 || names.some(memberName => !memberName)) {
     return { success: false, error: 'Enter between 1 and 20 household member names.' };
+  }
+  const emails = Array.isArray(memberEmails) ? memberEmails.map(value => typeof value === 'string' ? value.trim().toLowerCase() : '') : [];
+  if (emails.length !== names.length || emails.some(email => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+    return { success: false, error: 'Enter a valid email address for every household member.' };
+  }
+  if (new Set(emails).size !== emails.length) {
+    return { success: false, error: 'Each household member must have a different email address.' };
+  }
+  if (emails[0] !== normalizedOwnerEmail) {
+    return { success: false, error: 'The first member email must match the household owner email.' };
   }
   if (names[0].toLowerCase() !== normalizedOwnerName.toLowerCase()) {
     return { success: false, error: 'The first member must be the household owner.' };
@@ -214,11 +224,21 @@ export function createHousehold({ name, ownerUserId, ownerName, ownerEmail, memb
     }
     const result = database.prepare('INSERT INTO households (name, owner_user_id) VALUES (?, ?)').run(normalizedName, ownerUserId);
     const householdId = Number(result.lastInsertRowid);
+    const findUserByEmail = database.prepare('SELECT id, name FROM users WHERE lower(email) = ?');
     const insert = database.prepare('INSERT INTO household_members (household_id, user_id, name, email, role) VALUES (?, ?, ?, ?, ?)');
-    names.forEach((memberName, index) => insert.run(
-      householdId, index === 0 ? ownerUserId : null, memberName,
-      index === 0 ? normalizedOwnerEmail : null, index === 0 ? 'owner' : 'member'
-    ));
+    names.forEach((memberName, index) => {
+      const account = findUserByEmail.get(emails[index]);
+      if (account && account.name.trim().toLowerCase() !== memberName.trim().toLowerCase()) {
+        throw new Error('The name for ' + emails[index] + ' does not match that account. Check the member name and email.');
+      }
+      insert.run(
+        householdId,
+        index === 0 ? ownerUserId : (account ? account.id : null),
+        memberName,
+        emails[index],
+        index === 0 ? 'owner' : 'member'
+      );
+    });
     database.prepare('UPDATE users SET role = ? WHERE id = ?').run('owner', ownerUserId);
     return householdWithMembers(householdId);
   });

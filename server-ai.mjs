@@ -225,6 +225,7 @@ app.post('/api/households', (req, res) => {
   const ownerEmail = typeof req.body?.ownerEmail === 'string' ? req.body.ownerEmail.trim() : '';
   const memberCount = Number(req.body?.memberCount);
   const memberNames = Array.isArray(req.body?.memberNames) ? req.body.memberNames : [];
+  const memberEmails = Array.isArray(req.body?.memberEmails) ? req.body.memberEmails : [];
 
   if (!name || name.length > 100) {
     return res.status(400).json({ success: false, error: 'Enter a household name (100 characters or fewer).' });

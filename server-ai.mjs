@@ -3,7 +3,7 @@ import { createServer as createViteServer } from 'vite';
 import path from 'node:path';
 import { databaseStatus, getDatabaseRecipes } from './recipe-database.mjs';
 import { registerUser, authenticateUser, createPasswordResetToken, resetUserPassword } from './auth-database.mjs';
-import { createHousehold, getHouseholdsForOwner, updateHouseholdMembers, deleteHousehold, updateHouseholdPreferences } from './household-database.mjs';
+import { createHousehold, getHouseholdsForOwner, updateHouseholdMembers, deleteHousehold, updateHouseholdPreferences, createHouseholdInvitation, getHouseholdInvitations } from './household-database.mjs';
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
@@ -133,6 +133,24 @@ app.delete('/api/households/:id', (req, res) => {
     console.error('[household] deletion failed:', error);
     return res.status(500).json({ success: false, error: 'Unable to delete household.' });
   }
+});
+
+app.get('/api/households/:id/invitations', (req, res) => {
+  const householdId = Number(req.params.id), ownerUserId = Number(req.query.ownerUserId);
+  if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId)) return res.status(400).json({ success: false, error: 'A valid household and owner are required.' });
+  try { return res.json({ success: true, invitations: getHouseholdInvitations({ householdId, ownerUserId }) }); }
+  catch (error) { console.error('[household] invitation lookup failed:', error); return res.status(500).json({ success: false, error: 'Unable to load invitations.' }); }
+});
+
+app.post('/api/households/:id/invitations', (req, res) => {
+  const householdId = Number(req.params.id), ownerUserId = Number(req.body?.ownerUserId);
+  const email = typeof req.body?.email === 'string' ? req.body.email : '';
+  if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId)) return res.status(400).json({ success: false, error: 'A valid household and owner are required.' });
+  try {
+    const result = createHouseholdInvitation({ householdId, ownerUserId, email });
+    if (!result.success) return res.status(400).json(result);
+    return res.status(201).json({ success: true, message: 'Invitation created. Email delivery is not configured in this environment.', invitation: result.invitation });
+  } catch (error) { console.error('[household] invitation creation failed:', error); return res.status(500).json({ success: false, error: 'Unable to create the invitation.' }); }
 });
 
 app.put('/api/households/:id/members', (req, res) => {

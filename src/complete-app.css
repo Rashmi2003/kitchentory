@@ -85,3 +85,8 @@
 .household-card-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .household-delete-button{white-space:nowrap}
 @media(max-width:600px){.household-card-actions{width:100%;flex-direction:column;align-items:stretch}.household-card-actions button{width:100%}}
+
+
+.settings-household-context{margin:8px 0 18px;padding:10px 12px;border-radius:9px;background:#f4f7f1;font-size:13px;line-height:1.5}
+.modal select{display:block;width:100%;margin-top:7px;padding:11px 12px;border:1px solid #dfe6de;border-radius:9px;background:#fff;color:#26352e;font:inherit}
+.modal select:focus{outline:none;border-color:#6f9b7e;box-shadow:0 0 0 3px #356b5418}

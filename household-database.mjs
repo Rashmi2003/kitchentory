@@ -243,7 +243,7 @@ export function createHouseholdInvitation({ householdId, ownerUserId, method, em
   if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId) || !normalizedMethod) {
     return { success: false, error: 'A valid household, owner, and invitation method are required.' };
   }
-  if (normalizedMethod === 'email' && !/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(normalizedEmail)) {
+  if (normalizedMethod === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
     return { success: false, error: 'Enter a valid email address.' };
   }
   if (normalizedMethod === 'phone' && !/^\+?[1-9]\d{7,14}$/.test(normalizedPhone)) {

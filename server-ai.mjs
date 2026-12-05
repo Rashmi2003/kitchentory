@@ -204,6 +204,7 @@ app.put('/api/households/:id/members', (req, res) => {
   const householdId = Number(req.params.id);
   const ownerUserId = Number(req.body?.ownerUserId);
   const memberNames = Array.isArray(req.body?.memberNames) ? req.body.memberNames : [];
+  const memberEmails = Array.isArray(req.body?.memberEmails) ? req.body.memberEmails : [];
   if (!Number.isInteger(householdId) || !Number.isInteger(ownerUserId)) {
     return res.status(400).json({ success: false, error: 'A valid household and owner are required.' });
   }
@@ -228,7 +229,7 @@ app.post('/api/households', (req, res) => {
   if (!name || name.length > 100) {
     return res.status(400).json({ success: false, error: 'Enter a household name (100 characters or fewer).' });
   }
-  if (!Number.isInteger(memberCount) || memberCount < 1 || memberCount !== memberNames.length) {
+  if (!Number.isInteger(memberCount) || memberCount < 1 || memberCount !== memberNames.length || memberCount !== memberEmails.length) {
     return res.status(400).json({ success: false, error: 'Member count must match the number of member names.' });
   }
   if (!Number.isInteger(ownerUserId) || !ownerName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) {
@@ -236,7 +237,7 @@ app.post('/api/households', (req, res) => {
   }
 
   try {
-    const result = createHousehold({ name, ownerUserId, ownerName, ownerEmail, memberNames });
+    const result = createHousehold({ name, ownerUserId, ownerName, ownerEmail, memberNames, memberEmails });
     if (!result.success) return res.status(409).json(result);
     return res.status(201).json({ success: true, message: 'Your household was created successfully.', household: result.household });
   } catch (error) {

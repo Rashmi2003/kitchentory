@@ -1,10 +1,12 @@
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'node:path';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { createManualRecipe, databaseStatus, deleteManualRecipe, getDatabaseRecipes, getManualRecipes, updateManualRecipe } from './recipe-database.mjs';
 import { registerUser, authenticateUser, createPasswordResetToken, resetUserPassword } from './auth-database.mjs';
 import { createHousehold, getHouseholdsForOwner, updateHouseholdMembers, deleteHousehold, updateHouseholdPreferences, createHouseholdInvitation, getHouseholdInvitations, getHouseholdInvitationByToken, acceptHouseholdInvitation, savePushSubscription, getPushSubscriptions, removePushSubscription } from './household-database.mjs';
+
+try { process.loadEnvFile?.(); } catch { /* .env is optional in deployments without push configured */ }
 
 const app = express();
 app.use(express.json({ limit: '4mb' }));

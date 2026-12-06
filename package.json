@@ -15,6 +15,7 @@
     "@vitejs/plugin-react": "latest",
     "better-sqlite3": "^13.2.0",
     "express": "^5.3.0",
+    "html5-qrcode": "^2.3.8",
     "lucide-react": "latest",
     "react": "latest",
     "react-dom": "latest",

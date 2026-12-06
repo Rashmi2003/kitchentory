@@ -14,6 +14,18 @@ database.exec(`
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
 `);
+database.exec(`
+  CREATE TABLE IF NOT EXISTS household_members (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    household_id INTEGER NOT NULL
+      REFERENCES households(id) ON DELETE CASCADE,
+    user_id INTEGER REFERENCES users(id),
+    name TEXT NOT NULL,
+    email TEXT,
+    role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+`);
 
 // Upgrade older databases that enforced one household per owner.
 // Copy members into a temporary table, rebuild both tables, then restore the members.

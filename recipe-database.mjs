@@ -1,4 +1,4 @@
-import path from 'node:path';
+﻿import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 
@@ -38,9 +38,10 @@ export function getDatabaseRecipes(payload = {}) {
   const diets = (preferences.dietaryRestrictions || []).map(normalize);
   const allergies = (preferences.allergies || []).map(normalize);
   const equipment = (preferences.availableEquipment || []).map(normalize);
-  const maxTime = Number(preferences.maximumCookingTime);
+  const maxTime = Number(preferences.maximumCookingTime) || Infinity;
+  console.log("[Recipe Debug]", { inventory: inventory.length, usable: usable.map(item => item.name), selected, cuisine, diets, allergies, equipment, maxTime, totalRecipes: database.prepare("SELECT COUNT(*) AS count FROM recipes").get().count });
   const recipes = database.prepare('SELECT * FROM recipes ORDER BY id').all().map(rowsForRecipe).filter(recipe => {
-    if (cuisine && normalize(recipe.cuisine) !== cuisine) return false;
+    if (cuisine && !['all', 'any', 'all cuisines', 'no preference'].includes(cuisine) && normalize(recipe.cuisine) !== cuisine) return false;
     if (Number.isFinite(maxTime) && recipe.total_minutes > maxTime) return false;
     if (diets.length && blockedByDiet(recipe.ingredients.map(item => item.name), recipe.dietary.map(normalize), diets)) return false;
     if (allergies.some(allergy => recipe.allergies.map(normalize).includes(allergy) || recipe.ingredients.some(item => normalize(item.name).includes(allergy)))) return false;
@@ -58,3 +59,4 @@ export function getDatabaseRecipes(payload = {}) {
 }
 
 export const recipeDatabasePath = databasePath;
+

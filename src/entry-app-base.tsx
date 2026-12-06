@@ -1,72 +1,211 @@
-import React,{useEffect,useRef,useState}from'react';
-import{createRoot}from'react-dom/client';
-import{ChefHat,Box,Camera,Heart,UserRound,Settings,Trash2,X,Plus,Search,LogOut,House,Eye,EyeOff}from'lucide-react';
-import{InventoryItem,Recipe,HouseholdSettings,Filters,recommend,statusFor,validEmail,validPassword,daysUntil,activeInventory,buildRecipeGenerationPayload,validateGeneratedRecipes}from'./completeLogic';
-import'./complete-app.css';
-import'./layout-fixes.css';
-import{safeFetch}from'./api-client';
+import React, { useEffect, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
 
-// Keep every API call in this active entry on the same safe response path.
+import {
+    ChefHat,
+    Box,
+    Camera,
+    Heart,
+    UserRound,
+    Settings,
+    Trash2,
+    X,
+    Plus,
+    Search,
+    LogOut,
+    House,
+    Eye,
+    EyeOff
+} from 'lucide-react';
+
+import {
+    InventoryItem,
+    Recipe,
+    HouseholdSettings,
+    Filters,
+    recommend,
+    statusFor,
+    validEmail,
+    validPassword,
+    daysUntil,
+    activeInventory,
+    buildRecipeGenerationPayload,
+    validateGeneratedRecipes,
+    expirationStatus,
+    estimateExpirationDate,
+    isValidExpirationDate
+} from './completeLogic';
+
+import './complete-app.css';
+import './layout-fixes.css';
+import { safeFetch } from './api-client';
+
+// Keep every API call on the same safe response path.
 const fetch = safeFetch;
 
-const H='spartan-shared-kitchen';
-const QUANTITY_UNITS=['items','pieces','cans','bottles','jars','bags','boxes','packs','bunches','cloves','slices','cups','tbsp','tsp','fl oz','oz','lb','g','kg','ml','L'];
-const load=<T,>(k:string,v:T):T=>{try{return JSON.parse(localStorage.getItem(k)||'null')||v}catch{return v}};
-const itemsSeed:InventoryItem[]=[
- {id:'spinach',name:'Spinach',category:'Produce',quantity:1,location:'Refrigerator',expiration:'2026-11-20',estimated:false,status:'active',householdId:H,updatedAt:''},
- {id:'pasta',name:'Pasta',category:'Grains',quantity:2,location:'Pantry',expiration:'2026-12-20',estimated:false,status:'active',householdId:H,updatedAt:''},
- {id:'sauce',name:'Tomato Sauce',category:'Sauce',quantity:1,location:'Pantry',expiration:'2026-11-25',estimated:false,status:'active',householdId:H,updatedAt:''}
+const H = 'spartan-shared-kitchen';
+const QUANTITY_UNITS = ['items', 'pieces', 'cans', 'bottles', 'jars', 'bags', 'boxes', 'packs', 'bunches', 'cloves', 'slices', 'cups', 'tbsp', 'tsp', 'fl oz', 'oz', 'lb', 'g', 'kg', 'ml', 'L'];
+const load = <T,>(k: string, v: T): T => { try { return JSON.parse(localStorage.getItem(k) || 'null') || v } catch { return v } };
+const itemsSeed: InventoryItem[] = [
+    { id: 'spinach', name: 'Spinach', category: 'Produce', quantity: 1, location: 'Refrigerator', expiration: '2026-11-20', estimated: false, status: 'active', householdId: H, updatedAt: '' },
+    { id: 'pasta', name: 'Pasta', category: 'Grains', quantity: 2, location: 'Pantry', expiration: '2026-12-20', estimated: false, status: 'active', householdId: H, updatedAt: '' },
+    { id: 'sauce', name: 'Tomato Sauce', category: 'Sauce', quantity: 1, location: 'Pantry', expiration: '2026-11-25', estimated: false, status: 'active', householdId: H, updatedAt: '' }
 ];
-const R=(id:string,name:string,c:string,t:number,img:string,ing:[string,string][],eq:string[],diet:string[],all:string[],steps:string[],notes:string,opt:[string,string][]=[]):Recipe=>({id,name,cuisine:c,time:t,image:img,servings:2,difficulty:t<=20?'Easy':'Medium',ingredients:ing.map(([name,amount])=>({name,amount})),optionalIngredients:opt.map(([name,amount])=>({name,amount})),equipment:eq,dietary:diet,allergies:all,instructions:steps,notes});
-const seeds:Recipe[]=[
- R('pasta','Spinach Tomato Pasta','Italian',25,'https://images.unsplash.com/photo-1473093295043-cdd812d0e601',[['pasta','200 g'],['tomato sauce','1 cup'],['spinach','2 cups'],['garlic','2 cloves']],['Stovetop','Pot','Pan'],['vegetarian'],['gluten','dairy'],['Boil salted water.','Cook pasta until al dente and reserve 1 cup water.','Sauté garlic for 30 seconds.','Add sauce and spinach; simmer until wilted.','Toss pasta with sauce and serve.'],'Reserve pasta water for a silky sauce.',[['parmesan','2 tbsp']]),
- R('bowl','Mediterranean Spinach Bowl','Mediterranean',20,'https://images.unsplash.com/photo-1512621776951-a57141f2eefd',[['spinach','3 cups'],['rice','1 cup'],['tomato','1'],['chickpeas','1 cup']],['Stovetop','Pot'],['vegan','vegetarian','gluten-free'],[],['Cook rice according to package directions.','Wash spinach and chop tomato.','Warm chickpeas with salt.','Divide rice and spinach between bowls.','Top with tomato and chickpeas; finish with lemon.'],'Serve warm or chilled.',[['feta','¼ cup']]),
- R('curry','Indian Spinach Curry','Indian',35,'https://images.unsplash.com/photo-1601050690597-df0568f70950',[['spinach','5 cups'],['coconut milk','1 cup'],['onion','1'],['garlic','3 cloves'],['curry powder','2 tsp']],['Stovetop','Pan'],['vegan','vegetarian','gluten-free'],['coconut'],['Chop onion and garlic.','Sauté onion until golden.','Add garlic and curry powder for 30 seconds.','Add coconut milk and spinach; simmer 12 minutes.','Season and serve alone or with rice.'],'A squeeze of lemon balances richness.',[['basmati rice','2 cups']]),
- R('tacos','Mexican Spinach Tacos','Mexican',25,'https://images.unsplash.com/photo-1565299585323-38d6b0865b47',[['spinach','2 cups'],['corn tortillas','6'],['black beans','1 cup'],['tomato sauce','½ cup']],['Stovetop','Pan'],['vegan','vegetarian','gluten-free'],['corn'],['Warm sauce and beans.','Wilt spinach in the pan.','Warm tortillas in a dry pan.','Fill tortillas with the mixture.','Finish with lime and cilantro.'],'Serve immediately.',[['lime','1']]),
- R('miso','Japanese Miso Spinach Noodles','Japanese',18,'https://images.unsplash.com/photo-1569718212165-3a8278d5f624',[['noodles','180 g'],['spinach','2 cups'],['miso','2 tbsp'],['garlic','1 clove']],['Stovetop','Pot','Pan'],['vegetarian'],['soy','gluten'],['Cook noodles.','Whisk miso with warm water.','Sauté garlic and wilt spinach.','Toss noodles with sauce and serve.'],'Do not boil miso.',[['sesame seeds','1 tbsp']]),
- R('frittata','American Spinach Frittata','American',30,'https://images.unsplash.com/photo-1525351484163-7529414344d8',[['egg','6'],['spinach','2 cups'],['milk','¼ cup'],['cheddar','½ cup']],['Oven','Oven-safe pan'],['vegetarian','gluten-free'],['egg','dairy'],['Heat oven to 375°F.','Whisk eggs and milk.','Wilt spinach in a pan.','Add egg mixture and cheddar.','Bake until set.'],'Rest briefly before slicing.',[['hot sauce','to taste']]),
- R('classic','Classic Tomato Pasta','Italian',22,'https://images.unsplash.com/photo-1551183053-bf91a1d81141',[['pasta','200 g'],['tomato sauce','1½ cups'],['garlic','2 cloves'],['basil','10 leaves']],['Stovetop','Pot','Pan'],['vegetarian'],['gluten','dairy'],['Cook pasta.','Warm garlic in oil.','Add tomato sauce and simmer.','Toss pasta with sauce.','Finish with basil.'],'Add pasta water if needed.',[['parmesan','2 tbsp']]),
- R('rice','Mediterranean Tomato Rice','Mediterranean',28,'https://images.unsplash.com/photo-1596797038530-2c107229654b',[['rice','1½ cups'],['tomato sauce','1 cup'],['tomato','1'],['garlic','2 cloves']],['Stovetop','Pot'],['vegan','vegetarian','gluten-free'],[],['Rinse rice.','Sauté tomato and garlic.','Add rice and tomato sauce.','Cover and simmer.','Rest, fluff, and serve.'],'Keep covered while cooking.',[['parsley','¼ cup']]),
- R('skillet','Mexican Tomato Bean Skillet','Mexican',20,'https://images.unsplash.com/photo-1543352634-a1c51d9f1fa7',[['tomato sauce','1 cup'],['black beans','2 cups'],['onion','1'],['cumin','1 tsp']],['Stovetop','Pan'],['vegan','vegetarian','gluten-free'],[],['Dice onion.','Sauté onion.','Add beans, sauce, and cumin.','Simmer eight minutes.','Mash some beans.'],'Adjust with water.',[['tortillas','6']]),
- R('pantry','American Pantry Pasta','American',20,'https://images.unsplash.com/photo-1621996346565-e3dbc646d9a9',[['pasta','225 g'],['tomato sauce','1 cup'],['garlic powder','1 tsp'],['olive oil','1 tbsp']],['Stovetop','Pot','Pan'],['vegan','vegetarian'],['gluten'],['Boil pasta.','Warm tomato sauce with garlic powder.','Drain pasta.','Combine sauce and pasta.','Serve hot.'],'Any short pasta works.',[['red pepper flakes','½ tsp']])
+const R = (id: string, name: string, c: string, t: number, img: string, ing: [string, string][], eq: string[], diet: string[], all: string[], steps: string[], notes: string, opt: [string, string][] = []): Recipe => ({ id, name, cuisine: c, time: t, image: img, servings: 2, difficulty: t <= 20 ? 'Easy' : 'Medium', ingredients: ing.map(([name, amount]) => ({ name, amount })), optionalIngredients: opt.map(([name, amount]) => ({ name, amount })), equipment: eq, dietary: diet, allergies: all, instructions: steps, notes });
+const seeds: Recipe[] = [
+    R('pasta', 'Spinach Tomato Pasta', 'Italian', 25, 'https://images.unsplash.com/photo-1473093295043-cdd812d0e601', [['pasta', '200 g'], ['tomato sauce', '1 cup'], ['spinach', '2 cups'], ['garlic', '2 cloves']], ['Stovetop', 'Pot', 'Pan'], ['vegetarian'], ['gluten', 'dairy'], ['Boil salted water.', 'Cook pasta until al dente and reserve 1 cup water.', 'Sauté garlic for 30 seconds.', 'Add sauce and spinach; simmer until wilted.', 'Toss pasta with sauce and serve.'], 'Reserve pasta water for a silky sauce.', [['parmesan', '2 tbsp']]),
+    R('bowl', 'Mediterranean Spinach Bowl', 'Mediterranean', 20, 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd', [['spinach', '3 cups'], ['rice', '1 cup'], ['tomato', '1'], ['chickpeas', '1 cup']], ['Stovetop', 'Pot'], ['vegan', 'vegetarian', 'gluten-free'], [], ['Cook rice according to package directions.', 'Wash spinach and chop tomato.', 'Warm chickpeas with salt.', 'Divide rice and spinach between bowls.', 'Top with tomato and chickpeas; finish with lemon.'], 'Serve warm or chilled.', [['feta', '¼ cup']]),
+    R('curry', 'Indian Spinach Curry', 'Indian', 35, 'https://images.unsplash.com/photo-1601050690597-df0568f70950', [['spinach', '5 cups'], ['coconut milk', '1 cup'], ['onion', '1'], ['garlic', '3 cloves'], ['curry powder', '2 tsp']], ['Stovetop', 'Pan'], ['vegan', 'vegetarian', 'gluten-free'], ['coconut'], ['Chop onion and garlic.', 'Sauté onion until golden.', 'Add garlic and curry powder for 30 seconds.', 'Add coconut milk and spinach; simmer 12 minutes.', 'Season and serve alone or with rice.'], 'A squeeze of lemon balances richness.', [['basmati rice', '2 cups']]),
+    R('tacos', 'Mexican Spinach Tacos', 'Mexican', 25, 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47', [['spinach', '2 cups'], ['corn tortillas', '6'], ['black beans', '1 cup'], ['tomato sauce', '½ cup']], ['Stovetop', 'Pan'], ['vegan', 'vegetarian', 'gluten-free'], ['corn'], ['Warm sauce and beans.', 'Wilt spinach in the pan.', 'Warm tortillas in a dry pan.', 'Fill tortillas with the mixture.', 'Finish with lime and cilantro.'], 'Serve immediately.', [['lime', '1']]),
+    R('miso', 'Japanese Miso Spinach Noodles', 'Japanese', 18, 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624', [['noodles', '180 g'], ['spinach', '2 cups'], ['miso', '2 tbsp'], ['garlic', '1 clove']], ['Stovetop', 'Pot', 'Pan'], ['vegetarian'], ['soy', 'gluten'], ['Cook noodles.', 'Whisk miso with warm water.', 'Sauté garlic and wilt spinach.', 'Toss noodles with sauce and serve.'], 'Do not boil miso.', [['sesame seeds', '1 tbsp']]),
+    R('frittata', 'American Spinach Frittata', 'American', 30, 'https://images.unsplash.com/photo-1525351484163-7529414344d8', [['egg', '6'], ['spinach', '2 cups'], ['milk', '¼ cup'], ['cheddar', '½ cup']], ['Oven', 'Oven-safe pan'], ['vegetarian', 'gluten-free'], ['egg', 'dairy'], ['Heat oven to 375°F.', 'Whisk eggs and milk.', 'Wilt spinach in a pan.', 'Add egg mixture and cheddar.', 'Bake until set.'], 'Rest briefly before slicing.', [['hot sauce', 'to taste']]),
+    R('classic', 'Classic Tomato Pasta', 'Italian', 22, 'https://images.unsplash.com/photo-1551183053-bf91a1d81141', [['pasta', '200 g'], ['tomato sauce', '1½ cups'], ['garlic', '2 cloves'], ['basil', '10 leaves']], ['Stovetop', 'Pot', 'Pan'], ['vegetarian'], ['gluten', 'dairy'], ['Cook pasta.', 'Warm garlic in oil.', 'Add tomato sauce and simmer.', 'Toss pasta with sauce.', 'Finish with basil.'], 'Add pasta water if needed.', [['parmesan', '2 tbsp']]),
+    R('rice', 'Mediterranean Tomato Rice', 'Mediterranean', 28, 'https://images.unsplash.com/photo-1596797038530-2c107229654b', [['rice', '1½ cups'], ['tomato sauce', '1 cup'], ['tomato', '1'], ['garlic', '2 cloves']], ['Stovetop', 'Pot'], ['vegan', 'vegetarian', 'gluten-free'], [], ['Rinse rice.', 'Sauté tomato and garlic.', 'Add rice and tomato sauce.', 'Cover and simmer.', 'Rest, fluff, and serve.'], 'Keep covered while cooking.', [['parsley', '¼ cup']]),
+    R('skillet', 'Mexican Tomato Bean Skillet', 'Mexican', 20, 'https://images.unsplash.com/photo-1543352634-a1c51d9f1fa7', [['tomato sauce', '1 cup'], ['black beans', '2 cups'], ['onion', '1'], ['cumin', '1 tsp']], ['Stovetop', 'Pan'], ['vegan', 'vegetarian', 'gluten-free'], [], ['Dice onion.', 'Sauté onion.', 'Add beans, sauce, and cumin.', 'Simmer eight minutes.', 'Mash some beans.'], 'Adjust with water.', [['tortillas', '6']]),
+    R('pantry', 'American Pantry Pasta', 'American', 20, 'https://images.unsplash.com/photo-1621996346565-e3dbc646d9a9', [['pasta', '225 g'], ['tomato sauce', '1 cup'], ['garlic powder', '1 tsp'], ['olive oil', '1 tbsp']], ['Stovetop', 'Pot', 'Pan'], ['vegan', 'vegetarian'], ['gluten'], ['Boil pasta.', 'Warm tomato sauce with garlic powder.', 'Drain pasta.', 'Combine sauce and pasta.', 'Serve hot.'], 'Any short pasta works.', [['red pepper flakes', '½ tsp']])
 ];
-const settingsSeed:HouseholdSettings={name:'Spartan Shared Kitchen',members:['Alex Rivera · Owner','Jordan Lee · Member','Taylor Chen · Member'],dietary:['vegetarian'],allergies:[],cuisines:['Italian','Indian','Mexican','Japanese','Mediterranean','American'],maxTime:60,equipment:['Stovetop','Oven','Toaster','Pot','Pan','Knife','Cutting board']};
-const today=()=>new Date().toISOString().slice(0,10);
-const expirationLabel=(date?:string)=>{if(!date)return 'No expiration';const remaining=daysUntil(date,today());if(remaining<0)return `${Math.abs(remaining)} ${Math.abs(remaining)===1?'day':'days'} overdue`;if(remaining===0)return 'Expires today';return `${remaining} ${remaining===1?'day':'days'} left`};
-const readRecipePhoto=(file:File)=>new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>{const image=new Image();image.onload=()=>{const max=1200;const scale=Math.min(1,max/Math.max(image.width,image.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext('2d')?.drawImage(image,0,0,canvas.width,canvas.height);resolve(canvas.toDataURL('image/jpeg',0.8))};image.onerror=()=>reject(new Error('Unable to read that image.'));image.src=String(reader.result)};reader.onerror=()=>reject(new Error('Unable to read that image.'));reader.readAsDataURL(file)});
-const migrate=()=>load<Recipe[]>('kt-recipes',[]).filter(r=>Boolean(r.source?.id||r.source?.provider));
+const settingsSeed: HouseholdSettings = {
+    name: 'Spartan Shared Kitchen',
+    members: [
+        'Alex Rivera · Owner',
+        'Jordan Lee · Member',
+        'Taylor Chen · Member'
+    ],
+    dietary: ['vegetarian'],
+    allergies: [],
+    cuisines: [
+        'Italian',
+        'Indian',
+        'Mexican',
+        'Japanese',
+        'Mediterranean',
+        'American'
+    ],
+    maxTime: 60,
+    equipment: [
+        'Stovetop',
+        'Oven',
+        'Toaster',
+        'Pot',
+        'Pan',
+        'Knife',
+        'Cutting board'
+    ]
+};
+
+const today = () => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+
+    return `${year}-${month}-${day}`;
+};
+
+const expirationLabel = (date?: string) => {
+    if (!date || !isValidExpirationDate(date)) {
+        return 'No valid expiration date';
+    }
+
+    const remaining = daysUntil(date, today());
+
+    if (remaining < 0) {
+        const overdue = Math.abs(remaining);
+        return `${overdue} ${overdue === 1 ? 'day' : 'days'} overdue`;
+    }
+
+    if (remaining === 0) {
+        return 'Expires today';
+    }
+
+    return `${remaining} ${remaining === 1 ? 'day' : 'days'} left`;
+};
+
+const readRecipePhoto = (file: File) =>
+    new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+
+        reader.onload = () => {
+            const image = new Image();
+
+            image.onload = () => {
+                const max = 1200;
+                const scale = Math.min(
+                    1,
+                    max / Math.max(image.width, image.height)
+                );
+
+                const canvas = document.createElement('canvas');
+
+                canvas.width = Math.max(
+                    1,
+                    Math.round(image.width * scale)
+                );
+
+                canvas.height = Math.max(
+                    1,
+                    Math.round(image.height * scale)
+                );
+
+                canvas.getContext('2d')?.drawImage(
+                    image,
+                    0,
+                    0,
+                    canvas.width,
+                    canvas.height
+                );
+
+                resolve(canvas.toDataURL('image/jpeg', 0.8));
+            };
+
+            image.onerror = () =>
+                reject(new Error('Unable to read that image.'));
+
+            image.src = String(reader.result);
+        };
+
+        reader.onerror = () =>
+            reject(new Error('Unable to read that image.'));
+
+        reader.readAsDataURL(file);
+    });
+
+const migrate = () =>
+    load<Recipe[]>('kt-recipes', []).filter(
+        r => Boolean(r.source?.id || r.source?.provider)
+    );
 
 
-function InvitationAcceptance({token,user,onLogin}:{token:string;user:any;onLogin:(u:any)=>void}){
- const[invitation,setInvitation]=useState<any|null>(null);
- const[loading,setLoading]=useState(true);
- const[busy,setBusy]=useState(false);
- const[error,setError]=useState('');
- const[success,setSuccess]=useState('');
- useEffect(()=>{
-  let active=true;
-  fetch('/api/invitations/'+encodeURIComponent(token)).then(async response=>{const data=await response.json();if(!response.ok||!data.success)throw new Error(data.error||'Unable to load invitation.');if(active)setInvitation(data.invitation);})
-   .catch(err=>{if(active)setError(err instanceof Error?err.message:'Unable to load invitation.');})
-   .finally(()=>{if(active)setLoading(false)});
-  return()=>{active=false};
- },[token]);
- const accept=async()=>{
-  if(!user?.email)return setError('Log in or create an account before accepting this invitation.');
-  setBusy(true);setError('');setSuccess('');
-  try{
-   const response=await fetch('/api/invitations/'+encodeURIComponent(token)+'/accept',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:user.email,name:user.name})});
-   const data=await response.json();if(!response.ok||!data.success)throw new Error(data.error||'Unable to accept invitation.');
-   setSuccess(data.message+' Household: '+data.household.name+'.');
-   setInvitation((current:any)=>({...current,status:'accepted'}));
-  }catch(err){setError(err instanceof Error?err.message:'Unable to accept invitation.');}
-  finally{setBusy(false)}
- };
- if(!user)return <Login onLogin={onLogin}/>;
- return <div className="login"><div className="login-card invite-accept-card"><div className="logo-mark"><House size={28}/></div><p className="eyebrow">HOUSEHOLD INVITATION</p><h1>Join a shared kitchen</h1>
-  {loading?<p className="muted">Loading invitation...</p>:invitation&&<><h2>{invitation.householdName}</h2><p className="muted">You have been invited to join this household.</p><p className="muted">Invitation method: {invitation.method} · Expires {new Date(invitation.expiresAt).toLocaleString()}</p><p className="muted">Signed in as {user.email}</p>{invitation.status==='pending'?<button className="primary wide" disabled={busy} onClick={accept}>{busy?'Accepting...':'Accept invitation'}</button>:<div className={invitation.status==='accepted'?'success':'error'}>{invitation.status==='accepted'?'This invitation has already been accepted.':'This invitation is '+invitation.status+'.'}</div>}</>}
-  {error&&<div className="error" role="alert">{error}</div>}{success&&<div className="success" role="status">{success}</div>}
-  <button className="ghost wide" type="button" onClick={()=>{window.history.replaceState({},'', '/');window.location.reload()}}>Back to Kitchentory</button>
- </div></div>;
+function InvitationAcceptance({ token, user, onLogin }: { token: string; user: any; onLogin: (u: any) => void }) {
+    const [invitation, setInvitation] = useState<any | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const [success, setSuccess] = useState('');
+    useEffect(() => {
+        let active = true;
+        fetch('/api/invitations/' + encodeURIComponent(token)).then(async response => { const data = await response.json(); if (!response.ok || !data.success) throw new Error(data.error || 'Unable to load invitation.'); if (active) setInvitation(data.invitation); })
+            .catch(err => { if (active) setError(err instanceof Error ? err.message : 'Unable to load invitation.'); })
+            .finally(() => { if (active) setLoading(false) });
+        return () => { active = false };
+    }, [token]);
+    const accept = async () => {
+        if (!user?.email) return setError('Log in or create an account before accepting this invitation.');
+        setBusy(true); setError(''); setSuccess('');
+        try {
+            const response = await fetch('/api/invitations/' + encodeURIComponent(token) + '/accept', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: user.email, name: user.name }) });
+            const data = await response.json(); if (!response.ok || !data.success) throw new Error(data.error || 'Unable to accept invitation.');
+            setSuccess(data.message + ' Household: ' + data.household.name + '.');
+            setInvitation((current: any) => ({ ...current, status: 'accepted' }));
+        } catch (err) { setError(err instanceof Error ? err.message : 'Unable to accept invitation.'); }
+        finally { setBusy(false) }
+    };
+    if (!user) return <Login onLogin={onLogin} />;
+    return <div className="login"><div className="login-card invite-accept-card"><div className="logo-mark"><House size={28} /></div><p className="eyebrow">HOUSEHOLD INVITATION</p><h1>Join a shared kitchen</h1>
+        {loading ? <p className="muted">Loading invitation...</p> : invitation && <><h2>{invitation.householdName}</h2><p className="muted">You have been invited to join this household.</p><p className="muted">Invitation method: {invitation.method} · Expires {new Date(invitation.expiresAt).toLocaleString()}</p><p className="muted">Signed in as {user.email}</p>{invitation.status === 'pending' ? <button className="primary wide" disabled={busy} onClick={accept}>{busy ? 'Accepting...' : 'Accept invitation'}</button> : <div className={invitation.status === 'accepted' ? 'success' : 'error'}>{invitation.status === 'accepted' ? 'This invitation has already been accepted.' : 'This invitation is ' + invitation.status + '.'}</div>}</>}
+        {error && <div className="error" role="alert">{error}</div>}{success && <div className="success" role="status">{success}</div>}
+        <button className="ghost wide" type="button" onClick={() => { window.history.replaceState({}, '', '/'); window.location.reload() }}>Back to Kitchentory</button>
+    </div></div>;
 }
 
 function App(){
@@ -81,7 +220,7 @@ function App(){
  const[selected,setSelected]=useState<Recipe|null>(null); const[settingsOpen,setSettingsOpen]=useState(false); const[toast,setToast]=useState('');
  useEffect(()=>localStorage.setItem('kt-items',JSON.stringify(items)),[items]);useEffect(()=>localStorage.setItem('kt-recipes',JSON.stringify(recipes)),[recipes]);useEffect(()=>{if(activeHouseholdId)localStorage.setItem('kt-settings',JSON.stringify(settings))},[settings,activeHouseholdId]);useEffect(()=>localStorage.setItem('kt-household-preferences',JSON.stringify(householdPreferences)),[householdPreferences]);useEffect(()=>{if(activeHouseholdId)localStorage.setItem('kt-active-household-id',activeHouseholdId)},[activeHouseholdId]);
  useEffect(()=>{if(!user?.id)return;let active=true;fetch('/api/households?ownerUserId='+encodeURIComponent(String(user.id))).then(r=>r.json()).then(data=>{if(!active||!data.success)return;const list=data.households||[];setHouseholds(list);setActiveHouseholdId(current=>{const next=list.some((h:any)=>String(h.id)===current)?current:(list[0]?String(list[0].id):'');return next;});}).catch(()=>{});return()=>{active=false}},[user?.id]);
- useEffect(()=>{const expired=items.filter(item=>item.status==='active'&&item.expiration&&daysUntil(item.expiration,today())<0);if(!expired.length)return;setItems(current=>current.map(item=>expired.some(expiredItem=>expiredItem.id===item.id)?{...item,status:'discarded'}:item));const notificationKey='kt-expiration-discard-notified';const notified=load<Record<string,boolean>>(notificationKey,{});const fresh=activeHouseholdId?expired.filter(item=>!notified[`${item.id}:${item.expiration}`]):[];if(!fresh.length)return;const next={...notified};fresh.forEach(item=>{next[`${item.id}:${item.expiration}`]=true});localStorage.setItem(notificationKey,JSON.stringify(next));if(activeHouseholdId)void fetch('/api/push/notify-discarded',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({householdId:Number(activeHouseholdId),products:fresh.map(item=>({name:item.name,expirationDate:item.expiration}))})}).catch(()=>{});},[items,activeHouseholdId]);
+ useEffect(()=>{const expired=items.filter(item=>item.status==='active'&&item.expiration&&daysUntil(item.expiration,today())<0);if(!expired.length)return;setItems(current=>current.map(item=>expired.some(expiredItem=>expiredItem.id===item.id)?{...item,status:'discarded' as const}:item));const notificationKey='kt-expiration-discard-notified';const notified=load<Record<string,boolean>>(notificationKey,{});const fresh=activeHouseholdId?expired.filter(item=>!notified[`${item.id}:${item.expiration}`]):[];if(!fresh.length)return;const next={...notified};fresh.forEach(item=>{next[`${item.id}:${item.expiration}`]=true});localStorage.setItem(notificationKey,JSON.stringify(next));if(activeHouseholdId)void fetch('/api/push/notify-discarded',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({householdId:Number(activeHouseholdId),products:fresh.map(item=>({name:item.name,expirationDate:item.expiration}))})}).catch(()=>{});},[items,activeHouseholdId]);
  useEffect(()=>{if(!activeHouseholdId)return;const household=households.find(h=>String(h.id)===activeHouseholdId);const stored=householdPreferences[activeHouseholdId];setSettings({...settingsSeed,...(stored||{}),name:household?.name||stored?.name||settingsSeed.name,members:household?.members?.map((m:any)=>m.name+' · '+(m.role==='owner'?'Owner':'Member'))||stored?.members||settingsSeed.members,dietary:household?.dietary??stored?.dietary??[],allergies:household?.allergies??stored?.allergies??[]});},[activeHouseholdId,households,householdPreferences]);
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),2800);return()=>clearTimeout(t)},[toast]);
  useEffect(()=>{const openManualPage=(event:Event)=>{const target=event.target as HTMLElement|null;const button=target?.closest('button');if(button?.textContent?.trim().startsWith('Manual recipes')){setPage('manual');setSelected(null)}};document.addEventListener('click',openManualPage);return()=>document.removeEventListener('click',openManualPage)},[]);
@@ -179,69 +318,737 @@ function Login({onLogin}:{onLogin:(u:any)=>void}){
 }
 function RecipeHome({items,recipes,settings,open,toggle}:{items:InventoryItem[];recipes:Recipe[];settings:HouseholdSettings;open:(r:Recipe)=>void;toggle:(r:Recipe)=>void}){const[cuisine,setCuisine]=useState('');const[generated,setGenerated]=useState<Recipe[]|null>(null);const[loading,setLoading]=useState(false);const[error,setError]=useState('');const[fallback,setFallback]=useState(false);const[showManual,setShowManual]=useState(false);const active=activeInventory(items,today());const manualRecipes=recipes.filter(r=>r.source?.provider==='Kitchentory manual recipe');const soon=active.filter(i=>i.expiration&&daysUntil(i.expiration,today())<=2).sort((a,b)=>daysUntil(a.expiration!,today())-daysUntil(b.expiration!,today()));const generate=async()=>{if(!active.length){setGenerated([]);return}setLoading(true);setError('');setFallback(false);setGenerated(null);const payload=buildRecipeGenerationPayload(items,settings,[],cuisine,today());try{const response=await fetch('/api/generate-recipes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await response.json();const validated=validateGeneratedRecipes(data.recipes);if(!validated)throw new Error(data.notice||'The catalog did not return complete recipes.');setGenerated(validated);setFallback(false);}catch(e){const local=recommend(recipes,active,{cuisine,maxTime:settings.maxTime,diet:'',allergy:'',equipment:'',prioritize:true,selected:active.map(i=>i.name)},settings,today()).slice(0,8);setGenerated(local);setFallback(true);setError(e instanceof Error?e.message:'Catalog generation failed.');}finally{setLoading(false)}};useEffect(()=>{const timer=setTimeout(()=>void generate(),150);return()=>clearTimeout(timer)},[items,settings,cuisine]);const cuisines=['Italian','Indian','Mexican','Japanese','Mediterranean','American'];return <div className="content recipe-home"><section className="panel wheel-panel"><div className="section-heading"><div><p className="eyebrow">EXPLORE CUISINES</p><h2>What are you in the mood for?</h2><p className="muted">Choose a cuisine to refresh catalog recommendations from ingredients that need using soon.</p></div><div className="recipe-actions"><button className="primary" onClick={()=>void generate()} disabled={loading}>{loading?'Generating…':'Generate New Suggestions'}</button><button className="ghost" type="button" onClick={()=>setShowManual(value=>!value)}>Manual recipes ({manualRecipes.length})</button></div></div><div className="cuisine-wheel">{cuisines.map(name=><button key={name} className={`cuisine ${cuisine===name?'selected':''}`} onClick={()=>setCuisine(cuisine===name?'':name)}><House size={18}/><span>{name}</span></button>)}</div><div className="cuisine-caption">{cuisine?`${cuisine} recipes selected`:'All cuisines'} · {soon.length?`Use soon: ${soon.map(i=>i.name).join(', ')}`:'No ingredients expire within two days'}</div>{loading&&<div className="loading">Checking the Kitchentory recipe catalog…</div>}{error&&<div className="error">Catalog generation failed. {error}</div>}</section>{!active.length&&!loading?<div className="empty panel"><ChefHat size={38}/><h3>No active inventory</h3><p>Add non-expired ingredients to generate recipes.</p></div>:generated&&<section><div className="section-heading"><div><p className="eyebrow">KITCHENTORY RECIPE CATALOG</p><h2>Recipes to use soon</h2></div></div>{generated.length?<div className="recipe-grid">{generated.map(r=><Card key={r.id} r={r} open={open} toggle={()=>toggle(r)}/>)}</div>:<div className="empty panel"><h3>No recipes returned</h3><p>Try adding more active ingredients or changing your preferences.</p></div>}</section>}{showManual&&<section className="manual-recipe-shelf"><div className="section-heading"><div><p className="eyebrow">YOUR RECIPES</p><h2>Manually created recipes</h2></div></div>{manualRecipes.length?<div className="recipe-grid">{manualRecipes.map(r=><Card key={r.id} r={r} open={open} toggle={()=>toggle(r)}/>)}</div>:<div className="empty panel"><h3>No manual recipes yet</h3><p>Create one from the Inventory page.</p></div>}</section>}</div>}
 
-function InventoryPage({items,setItems,recipes,settings,open,toggle}:{items:InventoryItem[];setItems:React.Dispatch<React.SetStateAction<InventoryItem[]>>;recipes:Recipe[];settings:HouseholdSettings;open:(r:Recipe)=>void;toggle:(r:Recipe)=>void}){
- const[query,setQuery]=useState(''),[sortBy,setSortBy]=useState<'default'|'expiration'>('expiration'),[locationFilter,setLocationFilter]=useState<'All'|InventoryItem['location']>('All'),[statusFilter,setStatusFilter]=useState<'all'|'active'|'discarded'>('all'),[selected,setSelected]=useState<string[]>([]),[generated,setGenerated]=useState<Recipe[]|null>(null),[message,setMessage]=useState(''),[loading,setLoading]=useState(false),[addOpen,setAddOpen]=useState(false),[manualOpen,setManualOpen]=useState(false),[editing,setEditing]=useState<InventoryItem|null>(null),[deleting,setDeleting]=useState<InventoryItem|null>(null),[clearDiscardedOpen,setClearDiscardedOpen]=useState(false);
- const discardedCount=items.filter(i=>i.status==='discarded').length;
- const active=items.filter(i=>i.status==='active'&&i.quantity>0);
- const visible=items.filter(i=>i.name.toLowerCase().includes(query.toLowerCase())&&(locationFilter==='All'||i.location===locationFilter)&&(statusFilter==='all'||i.status===statusFilter)).sort((a,b)=>{
-  if(sortBy!=='expiration')return 0;
-  if(!a.expiration&&!b.expiration)return 0;
-  if(!a.expiration)return 1;
-  if(!b.expiration)return -1;
-  return a.expiration.localeCompare(b.expiration);
- });
- const toggleSelection=(name:string)=>setSelected(p=>p.includes(name)?p.filter(x=>x!==name):[...p,name]);
- const generate=async()=>{
-  if(!selected.length){setMessage('Select at least one ingredient.');setGenerated(null);return}
-  setLoading(true);setMessage('Generating personalized recipes…');
-  const chosen=active.filter(i=>selected.includes(i.name));
-  const filters:Filters={cuisine:'',maxTime:settings.maxTime,diet:'',allergy:'',equipment:'',prioritize:true,selected};
-  try{
-   const payload=buildRecipeGenerationPayload(items,settings,selected,'',today());
-   const response=await fetch('/api/generate-recipes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-   if(response.ok){
-    const data=await response.json();
-    if(Array.isArray(data.recipes)&&data.recipes.length){
-     const ai=data.recipes.map((r:any,i:number):Recipe=>({
-      id:r.id||`ai-${i}-${Date.now()}`,name:r.title||r.name||'Generated recipe',image:r.image||'',cuisine:r.cuisine||'Household',time:Number(r.time)||30,servings:Number(r.servings)||2,difficulty:r.difficulty||'Medium',
-      ingredients:Array.isArray(r.ingredients)?r.ingredients.map((x:any)=>typeof x==='string'?{name:x,amount:'As needed'}:{name:x.name||String(x),amount:x.amount||'As needed'}):[],optionalIngredients:Array.isArray(r.optionalIngredients)?r.optionalIngredients:[],equipment:Array.isArray(r.equipment)?r.equipment:[],dietary:Array.isArray(r.dietary)?r.dietary:[],allergies:Array.isArray(r.allergies)?r.allergies:[],instructions:Array.isArray(r.instructions)&&r.instructions.length>=4?r.instructions:['Prepare all ingredients.','Cook the main ingredients until tender.','Combine and season to taste.','Plate and serve warm.'],notes:r.preparationNotes||r.notes||'Adjust seasoning to taste.',missing:Array.isArray(r.missingIngredients)?r.missingIngredients:Array.isArray(r.missing)?r.missing:[],availableIngredients:Array.isArray(r.availableIngredients)?r.availableIngredients:chosen.filter(item=>r.ingredients?.some((ingredient:any)=>ingredient.name?.toLowerCase().includes(item.name.toLowerCase())||item.name.toLowerCase().includes(ingredient.name?.toLowerCase()))).map(item=>item.name),expiringUsed:Array.isArray(r.expiringIngredients)?r.expiringIngredients:Array.isArray(r.expiringUsed)?r.expiringUsed:[],saved:false
-     }));
-     setGenerated(ai);
-     setMessage(data.notice||((data.source||'').startsWith('ai-')?'AI recipes generated for your selected ingredients.':'Personalized recipes generated for your selected ingredients.'));
-     return;
-    }
-   }
-   throw new Error('AI unavailable');
-  }catch{
-   const local=recommend(recipes,chosen,filters,settings,today()).filter(r=>(r.matched||0)>0).slice(0,8);
-   setGenerated(local);
-   setMessage(local.length?'AI unavailable — local recipes generated from your selection.':'No suitable local recipes matched these ingredients.');
-  }finally{setLoading(false)}
- };
- return <div className="content inventory-layout">
-  <button className="primary manual-recipe-button" type="button" onClick={()=>setManualOpen(true)}>Create recipe manually</button>
-  <aside className="ingredient-panel panel">
-   <div className="section-heading"><h2>Ingredients</h2><button className="ghost add-member" onClick={()=>setAddOpen(true)}><Plus size={16}/> Add</button></div>
-   <div className="selection-actions"><button onClick={()=>setSelected(active.map(i=>i.name))}>Select all</button><button onClick={()=>{setSelected([]);setGenerated(null);setMessage('')}}>Clear</button></div>
-   <div className="ingredient-list">{active.map(i=><label className="ingredient-row" key={i.id}><input type="checkbox" checked={selected.includes(i.name)} onChange={()=>toggleSelection(i.name)}/><span><b>{i.name}</b><small>{i.quantity} {i.quantityUnit||'items'} · {i.location} · {expirationLabel(i.expiration)}</small></span></label>)}</div>
-   <button className="primary wide" onClick={generate}>Generate recipes</button>
-  </aside>
-  <section className="inventory-main">
-   <div className="toolbar inventory-toolbar"><div className="search"><Search size={18}/><input placeholder="Search inventory" value={query} onChange={e=>setQuery(e.target.value)}/></div><label className="inventory-sort-control">Location <select aria-label="Filter inventory by location" value={locationFilter} onChange={e=>setLocationFilter(e.target.value as 'All'|InventoryItem['location'])}><option value="All">All locations</option><option value="Refrigerator">Refrigerator</option><option value="Freezer">Freezer</option><option value="Pantry">Pantry</option><option value="Other">Other</option></select></label><label className="inventory-sort-control">Status <select aria-label="Filter inventory by status" value={statusFilter} onChange={e=>setStatusFilter(e.target.value as 'all'|'active'|'discarded')}><option value="all">All statuses</option><option value="active">Active</option><option value="discarded">Discarded</option></select></label><label className="inventory-sort-control">Sort by <select aria-label="Sort inventory" value={sortBy} onChange={e=>setSortBy(e.target.value as 'default'|'expiration')}><option value="default">Default order</option><option value="expiration">Expiration</option></select></label>{discardedCount>0&&<button className="danger" onClick={()=>setClearDiscardedOpen(true)}>Clear discarded ({discardedCount})</button>}</div>
+function InventoryPage({ items, setItems, recipes, settings, open, toggle }: { items: InventoryItem[]; setItems: React.Dispatch<React.SetStateAction<InventoryItem[]>>; recipes: Recipe[]; settings: HouseholdSettings; open: (r: Recipe) => void; toggle: (r: Recipe) => void }) {
+    const [query, setQuery] = useState(''), [sortBy, setSortBy] = useState<'default' | 'expiration'>('expiration'), [locationFilter, setLocationFilter] = useState<'All' | InventoryItem['location']>('All'), [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'discarded'>('all'), [selected, setSelected] = useState<string[]>([]), [generated, setGenerated] = useState<Recipe[] | null>(null), [message, setMessage] = useState(''), [loading, setLoading] = useState(false), [addOpen, setAddOpen] = useState(false), [editing, setEditing] = useState<InventoryItem | null>(null), [deleting, setDeleting] = useState<InventoryItem | null>(null), [clearDiscardedOpen, setClearDiscardedOpen] = useState(false);
 
-   {loading&&<div className="loading">Generating personalized recipes…</div>}{message&&<div className="message-panel">{message}</div>}
-   <div className="inventory-grid">{visible.map(i=><article className="inventory-card" key={i.id}><div><b>{i.name}</b><small>{i.category} · {i.status}</small></div><dl><div><dt>Quantity</dt><dd>{i.quantity} {i.quantityUnit||'items'}</dd></div><div><dt>Location</dt><dd>{i.location}</dd></div><div><dt>Expiration</dt><dd>{i.expiration?`${i.expiration} · ${expirationLabel(i.expiration)}`:'Not set'}</dd></div></dl>{i.status==='active'&&<div className="inventory-card-actions" style={{display:'flex',justifyContent:'space-between',alignItems:'center',width:'100%'}}><button className="text-button" onClick={()=>setEditing(i)}>Edit</button><button className="text-button danger" onClick={()=>setDeleting(i)}><Trash2 size={15}/> Discard</button></div>}</article>)}</div>
-   {generated&&<section className="generated-results"><div className="section-heading"><h2>Recipe results</h2></div>{generated.length?<div className="recipe-grid">{generated.map(r=><Card key={r.id} r={r} open={open} toggle={()=>toggle(r)}/>)}</div>:null}</section>}
-  </section>
-  {editing&&<EditInventory item={editing} close={()=>setEditing(null)} save={updated=>{setItems(p=>p.map(i=>i.id===updated.id?updated:i));setEditing(null)}}/>}
-  {deleting&&<div className="modal-backdrop"><div className="modal"><div className="modal-head"><h2>Discard {deleting.name}?</h2><button className="close" onClick={()=>setDeleting(null)}><X/></button></div><p>This item will be removed from your active inventory and recipe recommendations. Its record will be kept with status Discarded.</p><div className="modal-actions"><button className="ghost" onClick={()=>setDeleting(null)}>Cancel</button><button className="danger" onClick={()=>{setItems(p=>p.map(i=>i.id===deleting.id?{...i,status:"discarded" as const,updatedAt:new Date().toISOString()}:i));setSelected(p=>p.filter(n=>n!==deleting.name));setDeleting(null)}}>Confirm discard</button></div></div></div>}{clearDiscardedOpen&&<div className="modal-backdrop"><div className="modal"><div className="modal-head"><h2>Clear discarded items?</h2><button className="close" onClick={()=>setClearDiscardedOpen(false)}><X/></button></div><p>This will permanently delete all {discardedCount} discarded item(s) from your inventory. This action cannot be undone.</p><div className="modal-actions"><button className="ghost" onClick={()=>setClearDiscardedOpen(false)}>Cancel</button><button className="danger" onClick={()=>{setItems(p=>p.filter(i=>i.status!=='discarded'));setClearDiscardedOpen(false);setMessage('Discarded items permanently cleared.')}}>Clear discarded</button></div></div></div>}
-  {manualOpen&&<ManualRecipeV2 activeIngredients={active} close={()=>setManualOpen(false)}/>}<AddInventory open={addOpen} close={()=>setAddOpen(false)} add={i=>setItems(p=>[i,...p])}/>
- </div>
+    const [manualOpen, setManualOpen] = useState(false);
+    const [categoryFilter, setCategoryFilter] = useState('All');
+
+    const [expirationFilter, setExpirationFilter] = useState<
+        'all' | 'fresh' | 'soon' | 'expired' | 'unknown'
+    >('all');
+
+    const categories = [...new Set(
+        items.map(i => i.category)
+    )].sort();
+
+    const currentDate = today();
+
+    const expiringSoonItems = items.filter(i =>
+        i.status === 'active' &&
+        i.quantity > 0 &&
+        expirationStatus(i, currentDate) === 'soon'
+    );
+
+    const expiredItems = items.filter(i =>
+        i.quantity > 0 &&
+        expirationStatus(i, currentDate) === 'expired'
+    );
+
+    const freshItems = items.filter(i =>
+        i.status === 'active' &&
+        i.quantity > 0 &&
+        expirationStatus(i, currentDate) === 'fresh'
+    );
+
+    const discardedCount = items.filter(i => i.status === 'discarded').length;
+    const active = activeInventory(items, currentDate);
+
+    const visible = items.filter(i => {
+        const matchesSearch = i.name.toLowerCase()
+            .includes(query.trim().toLowerCase());
+
+        const matchesCategory =
+            categoryFilter === 'All' ||
+            i.category === categoryFilter;
+
+        const matchesLocation =
+            locationFilter === 'All' ||
+            i.location === locationFilter;
+
+        const matchesStatus =
+            statusFilter === 'all' ||
+            i.status === statusFilter;
+
+        const matchesExpiration =
+            expirationFilter === 'all' ||
+            expirationStatus(i, currentDate) === expirationFilter;
+
+        return matchesSearch &&
+            matchesCategory &&
+            matchesLocation &&
+            matchesStatus &&
+            matchesExpiration;
+
+    }).sort((a, b) => {
+        if (sortBy !== 'expiration') return 0;
+
+        const aValid = a.expiration &&
+            isValidExpirationDate(a.expiration);
+
+        const bValid = b.expiration &&
+            isValidExpirationDate(b.expiration);
+
+        if (!aValid && !bValid) return 0;
+        if (!aValid) return 1;
+        if (!bValid) return -1;
+
+        return a.expiration!.localeCompare(b.expiration!);
+    });
+    const toggleSelection = (name: string) => setSelected(p => p.includes(name) ? p.filter(x => x !== name) : [...p, name]);
+    const generate = async () => {
+        if (!selected.length) { setMessage('Select at least one ingredient.'); setGenerated(null); return }
+        setLoading(true); setMessage('Generating personalized recipes…');
+        const chosen = active.filter(i => selected.includes(i.name));
+        const filters: Filters = { cuisine: '', maxTime: settings.maxTime, diet: '', allergy: '', equipment: '', prioritize: true, selected };
+        try {
+            const payload = buildRecipeGenerationPayload(items, settings, selected, '', today());
+            const response = await fetch('/api/generate-recipes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            if (response.ok) {
+                const data = await response.json();
+                if (Array.isArray(data.recipes) && data.recipes.length) {
+                    const ai = data.recipes.map((r: any, i: number): Recipe => ({
+                        id: r.id || `ai-${i}-${Date.now()}`, name: r.title || r.name || 'Generated recipe', image: r.image || '', cuisine: r.cuisine || 'Household', time: Number(r.time) || 30, servings: Number(r.servings) || 2, difficulty: r.difficulty || 'Medium',
+                        ingredients: Array.isArray(r.ingredients) ? r.ingredients.map((x: any) => typeof x === 'string' ? { name: x, amount: 'As needed' } : { name: x.name || String(x), amount: x.amount || 'As needed' }) : [], optionalIngredients: Array.isArray(r.optionalIngredients) ? r.optionalIngredients : [], equipment: Array.isArray(r.equipment) ? r.equipment : [], dietary: Array.isArray(r.dietary) ? r.dietary : [], allergies: Array.isArray(r.allergies) ? r.allergies : [], instructions: Array.isArray(r.instructions) && r.instructions.length >= 4 ? r.instructions : ['Prepare all ingredients.', 'Cook the main ingredients until tender.', 'Combine and season to taste.', 'Plate and serve warm.'], notes: r.preparationNotes || r.notes || 'Adjust seasoning to taste.', missing: Array.isArray(r.missingIngredients) ? r.missingIngredients : Array.isArray(r.missing) ? r.missing : [], availableIngredients: Array.isArray(r.availableIngredients) ? r.availableIngredients : chosen.filter(item => r.ingredients?.some((ingredient: any) => ingredient.name?.toLowerCase().includes(item.name.toLowerCase()) || item.name.toLowerCase().includes(ingredient.name?.toLowerCase()))).map(item => item.name), expiringUsed: Array.isArray(r.expiringIngredients) ? r.expiringIngredients : Array.isArray(r.expiringUsed) ? r.expiringUsed : [], saved: false
+                    }));
+                    setGenerated(ai);
+                    setMessage(data.notice || ((data.source || '').startsWith('ai-') ? 'AI recipes generated for your selected ingredients.' : 'Personalized recipes generated for your selected ingredients.'));
+                    return;
+                }
+            }
+            throw new Error('AI unavailable');
+        } catch {
+            const local = recommend(recipes, chosen, filters, settings, today()).filter(r => (r.matched || 0) > 0).slice(0, 8);
+            setGenerated(local);
+            setMessage(local.length ? 'AI unavailable — local recipes generated from your selection.' : 'No suitable local recipes matched these ingredients.');
+        } finally { setLoading(false) }
+    };
+    return <div className="content inventory-layout">
+        <button className="primary manual-recipe-button" type="button" onClick={() => setManualOpen(true)}>Create recipe manually</button>
+        <aside className="ingredient-panel panel">
+            <div className="section-heading"><h2>Ingredients</h2><button className="ghost add-member" onClick={() => setAddOpen(true)}><Plus size={16} /> Add</button></div>
+            <div className="selection-actions"><button onClick={() => setSelected(active.map(i => i.name))}>Select all</button><button onClick={() => { setSelected([]); setGenerated(null); setMessage('') }}>Clear</button></div>
+            <div className="ingredient-list">{active.map(i => <label className="ingredient-row" key={i.id}><input type="checkbox" checked={selected.includes(i.name)} onChange={() => toggleSelection(i.name)} /><span><b>{i.name}</b><small>{i.quantity} {i.quantityUnit || 'items'} · {i.location} · {expirationLabel(i.expiration)}</small></span></label>)}</div>
+            <button className="primary wide" onClick={generate}>Generate recipes</button>
+        </aside>
+        <section className="inventory-main">
+
+            <div className="expiration-summary">
+
+                <div className="expiration-stat fresh-stat">
+                    <strong>{freshItems.length}</strong>
+                    <span>Fresh items</span>
+                </div>
+
+                <div className="expiration-stat soon-stat">
+                    <strong>{expiringSoonItems.length}</strong>
+                    <span>Expiring soon</span>
+                </div>
+
+                <div className="expiration-stat expired-stat">
+                    <strong>{expiredItems.length}</strong>
+                    <span>Expired items</span>
+                </div>
+
+            </div>
+
+            {expiringSoonItems.length > 0 && (
+                <div className="expiration-alert soon-alert" role="status">
+                    <h3>Expiration reminder</h3>
+                    <p>The following items expire within 2 days:</p>
+
+                    <ul>
+                        {expiringSoonItems.map(i => (
+                            <li key={i.id}>
+                                <strong>{i.name}</strong>
+                                {' — Expires on '}{i.expiration}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+
+            {expiredItems.length > 0 && (
+                <div className="expiration-alert expired-alert" role="status">
+                    <h3>Expired inventory items</h3>
+                    <p>Expired items are excluded from recipe suggestions and automatically marked discarded.</p>
+
+                    <ul>
+                        {expiredItems.map(i => (
+                            <li key={i.id}>
+                                <strong>{i.name}</strong>
+                                {' — Expired on '}{i.expiration}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+
+
+            <div className="toolbar inventory-toolbar">
+
+                <div className="search">
+                    <Search size={18} />
+                    <input
+                        placeholder="Search inventory"
+                        value={query}
+                        onChange={e => setQuery(e.target.value)}
+                    />
+                </div>
+
+                <label className="inventory-sort-control">
+                    Category
+                    <select
+                        aria-label="Filter inventory by category"
+                        value={categoryFilter}
+                        onChange={e => setCategoryFilter(e.target.value)}
+                    >
+                        <option value="All">All categories</option>
+                        {categories.map(category => (
+                            <option key={category} value={category}>
+                                {category}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+
+                <label className="inventory-sort-control">
+                    Location
+                    <select
+                        aria-label="Filter inventory by location"
+                        value={locationFilter}
+                        onChange={e => setLocationFilter(
+                            e.target.value as 'All' | InventoryItem['location']
+                        )}
+                    >
+                        <option value="All">All locations</option>
+                        <option value="Refrigerator">Refrigerator</option>
+                        <option value="Freezer">Freezer</option>
+                        <option value="Pantry">Pantry</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </label>
+
+                <label className="inventory-sort-control">
+                    Status
+                    <select
+                        aria-label="Filter inventory by status"
+                        value={statusFilter}
+                        onChange={e => setStatusFilter(
+                            e.target.value as 'all' | 'active' | 'discarded'
+                        )}
+                    >
+                        <option value="all">All statuses</option>
+                        <option value="active">Active</option>
+                        <option value="discarded">Discarded</option>
+                    </select>
+                </label>
+
+                <label className="inventory-sort-control">
+                    Expiration status
+                    <select
+                        aria-label="Filter inventory by expiration"
+                        value={expirationFilter}
+                        onChange={e => setExpirationFilter(
+                            e.target.value as
+                            'all' | 'fresh' | 'soon' | 'expired' | 'unknown'
+                        )}
+                    >
+                        <option value="all">All expiration dates</option>
+                        <option value="fresh">Fresh</option>
+                        <option value="soon">Expiring within 2 days</option>
+                        <option value="expired">Expired</option>
+                        <option value="unknown">No valid expiration date</option>
+                    </select>
+                </label>
+
+                <label className="inventory-sort-control">
+                    Sort by
+                    <select
+                        aria-label="Sort inventory"
+                        value={sortBy}
+                        onChange={e => setSortBy(
+                            e.target.value as 'default' | 'expiration'
+                        )}
+                    >
+                        <option value="default">Default order</option>
+                        <option value="expiration">Expiration date</option>
+                    </select>
+                </label>
+
+                <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => {
+                        setQuery('');
+                        setCategoryFilter('All');
+                        setLocationFilter('All');
+                        setStatusFilter('all');
+                        setExpirationFilter('all');
+                        setSortBy('expiration');
+                    }}
+                >
+                    Reset filters
+                </button>
+
+                {discardedCount > 0 && (
+                    <button
+                        className="danger"
+                        onClick={() => setClearDiscardedOpen(true)}
+                    >
+                        Clear discarded ({discardedCount})
+                    </button>
+                )}
+
+            </div>
+            {loading && <div className="loading">Generating personalized recipes…</div>}{message && <div className="message-panel">{message}</div>}
+
+            <div className="inventory-grid">
+
+                {visible.length === 0 && (
+                    <div className="empty panel">
+                        <Search size={32} />
+                        <h3>No matching inventory items</h3>
+                        <p>Try changing your search or filters.</p>
+                    </div>
+                )}
+
+                {visible.map(i => {
+                    const expiryStatus = expirationStatus(i, currentDate);
+
+                    const days = i.expiration
+                        ? daysUntil(i.expiration, currentDate)
+                        : NaN;
+
+                    const expiryLabel =
+                        expiryStatus === 'expired' ? 'Expired' :
+                            expiryStatus === 'soon'
+                                ? (days === 0 ? 'Expires today' : 'Expiring soon') :
+                                expiryStatus === 'unknown' ? 'No valid expiration date' :
+                                    'Fresh';
+
+                    return (
+                        <article className="inventory-card" key={i.id}>
+
+                            <div>
+                                <b>{i.name}</b>
+                                <small>{i.category} · {i.status}</small>
+                            </div>
+
+                            <div className={`expiration-badge expiration-${i.status === 'discarded' ? 'discarded' : expiryStatus
+                                }`}>
+                                {i.status === 'discarded'
+                                    ? (expiryStatus === 'expired' ? 'Expired · Discarded' : 'Discarded')
+                                    : expiryLabel}
+                            </div>
+
+                            <dl>
+                                <div>
+                                    <dt>Quantity</dt>
+                                    <dd>{i.quantity} {i.quantityUnit || 'items'}</dd>
+                                </div>
+
+                                <div>
+                                    <dt>Location</dt>
+                                    <dd>{i.location}</dd>
+                                </div>
+
+                                <div>
+                                    <dt>Expiration</dt>
+                                    <dd>
+                                        {i.expiration || 'Not set'}
+                                        {i.estimated && i.expiration && (
+                                            <small className="estimated-date-label">
+                                                Estimated date
+                                            </small>
+                                        )}
+                                    </dd>
+                                </div>
+                            </dl>
+
+                            {i.status === 'active' && Number.isFinite(days) && (
+                                <p className="expiration-description">
+                                    {days < 0
+                                        ? `Expired ${Math.abs(days)} day(s) ago`
+                                        : days === 0
+                                            ? 'Expires today'
+                                            : `${days} day(s) until expiration`}
+                                </p>
+                            )}
+
+                            {i.status === 'active' && (
+                                <div
+                                    className="inventory-card-actions"
+                                    style={{
+                                        display: 'flex',
+                                        justifyContent: 'space-between',
+                                        alignItems: 'center',
+                                        width: '100%'
+                                    }}
+                                >
+                                    <button
+                                        className="text-button"
+                                        onClick={() => setEditing(i)}
+                                    >
+                                        Edit
+                                    </button>
+
+                                    <button
+                                        className="text-button danger"
+                                        onClick={() => setDeleting(i)}
+                                    >
+                                        <Trash2 size={15} /> Discard
+                                    </button>
+                                </div>
+                            )}
+
+                        </article>
+                    );
+                })}
+
+            </div>
+
+            {generated && <section className="generated-results"><div className="section-heading"><h2>Recipe results</h2></div>{generated.length ? <div className="recipe-grid">{generated.map(r => <Card key={r.id} r={r} open={open} toggle={() => toggle(r)} />)}</div> : null}</section>}
+        </section>
+        {editing && <EditInventory item={editing} close={() => setEditing(null)} save={updated => { setItems(p => p.map(i => i.id === updated.id ? updated : i)); setEditing(null) }} />}
+
+        {deleting && <div className="modal-backdrop"><div className="modal"><div className="modal-head"><h2>Discard {deleting.name}?</h2><button className="close" onClick={() => setDeleting(null)}><X /></button></div><p>This item will be removed from your active inventory and recipe recommendations. Its record will be kept with status Discarded.</p><div className="modal-actions"><button className="ghost" onClick={() => setDeleting(null)}>Cancel</button><button className="danger" onClick={() => { setItems(p => p.map(i => i.id === deleting.id ? { ...i, status: "discarded" as const, updatedAt: new Date().toISOString() } : i)); setSelected(p => p.filter(n => n !== deleting.name)); setDeleting(null) }}>Confirm discard</button></div></div></div>}{clearDiscardedOpen && <div className="modal-backdrop"><div className="modal"><div className="modal-head"><h2>Clear discarded items?</h2><button className="close" onClick={() => setClearDiscardedOpen(false)}><X /></button></div><p>This will permanently delete all {discardedCount} discarded item(s) from your inventory. This action cannot be undone.</p><div className="modal-actions"><button className="ghost" onClick={() => setClearDiscardedOpen(false)}>Cancel</button><button className="danger" onClick={() => { setItems(p => p.filter(i => i.status !== 'discarded')); setClearDiscardedOpen(false); setMessage('Discarded items permanently cleared.') }}>Clear discarded</button></div></div></div>}
+        {manualOpen && <ManualRecipeV2 activeIngredients={active} close={() => setManualOpen(false)} />}
+        <AddInventory open={addOpen} close={() => setAddOpen(false)} add={i => setItems(p => [i, ...p])} />
+    </div>
 }
 
-function EditInventory({item,close,save}:{item:InventoryItem;close():void;save:(item:InventoryItem)=>void}){const[name,setName]=useState(item.name),[quantity,setQuantity]=useState(String(item.quantity)),[used,setUsed]=useState('0'),[quantityUnit,setQuantityUnit]=useState(item.quantityUnit||'items'),[location,setLocation]=useState<InventoryItem['location']>(item.location),[expiration,setExpiration]=useState(item.expiration||''),[estimated,setEstimated]=useState(item.estimated),[error,setError]=useState('');const submit=()=>{const amount=Number(quantity),usedAmount=Number(used);if(!name.trim()){setError('Product name is required. Please enter an item name.');return;}if(!quantity.trim()||!Number.isFinite(amount)||amount<0){setError('Quantity must be zero or greater. Please enter a valid quantity.');return;}if(!used.trim()||!Number.isFinite(usedAmount)||usedAmount<0){setError('Enter a valid amount used.');return;}if(usedAmount>item.quantity){setError('You cannot use more than the current inventory quantity.');return;}const remaining=amount-usedAmount;if(remaining<0){setError('The amount used cannot exceed the updated quantity.');return;}save({...item,name:name.trim(),quantity:remaining,quantityUnit,location,expiration:expiration||undefined,estimated:expiration?false:estimated,updatedAt:new Date().toISOString()})};return <div className="modal-backdrop"><div className="modal"><div className="modal-head"><h2>Edit inventory item</h2><button className="close" onClick={close}><X/></button></div><div className="form-grid"><label>Name<input value={name} onChange={e=>setName(e.target.value)}/></label><label>Current quantity<input type="number" min="0" step="any" value={quantity} onChange={e=>setQuantity(e.target.value)}/></label><label>Quantity used<input type="number" min="0" step="any" value={used} onChange={e=>setUsed(e.target.value)}/></label><label>Unit<select value={quantityUnit} onChange={e=>setQuantityUnit(e.target.value)}>{QUANTITY_UNITS.map(unit=><option key={unit} value={unit}>{unit}</option>)}</select></label><label>Location<select value={location} onChange={e=>setLocation(e.target.value as InventoryItem['location'])}><option>Refrigerator</option><option>Freezer</option><option>Pantry</option><option>Other</option></select></label><label>Expiration<input type="date" value={expiration} onChange={e=>{setExpiration(e.target.value);if(e.target.value)setEstimated(false)}}/></label></div><p className="muted">The amount used will be subtracted from your current inventory when you save.</p>{estimated&&!expiration&&<div className="success" role="status">This expiration date is currently an estimate. Enter an exact date to replace it.</div>}{error&&<div className="error add-inventory-error" role="alert">{error}</div>}<div className="modal-actions"><button className="ghost" onClick={close}>Cancel</button><button className="primary" onClick={submit}>Save changes</button></div></div></div>}
+function EditInventory({ item, close, save }: { item: InventoryItem; close(): void; save: (item: InventoryItem) => void }) {
+    const [category, setCategory] = useState(item.category);const [name, setName] = useState(item.name), [quantity, setQuantity] = useState(String(item.quantity)), [used, setUsed] = useState('0'), [quantityUnit, setQuantityUnit] = useState(item.quantityUnit || 'items'), [location, setLocation] = useState<InventoryItem['location']>(item.location), [expiration, setExpiration] = useState(item.expiration || ''), [estimated, setEstimated] = useState(item.estimated), [error, setError] = useState(''); const submit = () => { const amount = Number(quantity), usedAmount = Number(used); if (!name.trim()) { setError('Product name is required. Please enter an item name.'); return; } if (!quantity.trim() || !Number.isFinite(amount) || amount < 0) { setError('Quantity must be zero or greater. Please enter a valid quantity.'); return; } if (!used.trim() || !Number.isFinite(usedAmount) || usedAmount < 0) { setError('Enter a valid amount used.'); return; } if (usedAmount > item.quantity) { setError('You cannot use more than the current inventory quantity.'); return; } if (expiration && !isValidExpirationDate(expiration)) { setError('Enter a valid expiration date.'); return; } const remaining = amount - usedAmount; if (remaining < 0) { setError('The amount used cannot exceed the updated quantity.'); return; } save({ ...item, name: name.trim(),category: category, quantity: remaining, quantityUnit, location, expiration: expiration || undefined, estimated: Boolean(expiration) && estimated, updatedAt: new Date().toISOString() }) }; return <div className="modal-backdrop"><div className="modal"><div className="modal-head"><h2>Edit inventory item</h2><button className="close" onClick={close}><X /></button></div><div className="form-grid"><label>Name<input value={name} onChange={e => setName(e.target.value)} /></label>
+<label>
+    Category
+    <select
+        value={category}
+        onChange={e => setCategory(e.target.value)}
+    >
+        {[...new Set([
+            item.category,
+            'Ingredient',
+            'Produce',
+            'Dairy',
+            'Meat',
+            'Seafood',
+            'Bakery',
+            'Grains',
+            'Sauce',
+            'Beverages',
+            'Snacks',
+            'Frozen',
+            'Scanned item',
+            'Other'
+        ])].map(c => (
+            <option key={c} value={c}>
+                {c}
+            </option>
+        ))}
+    </select>
+</label>
+<label>Current quantity<input type="number" min="0" step="any" value={quantity} onChange={e => setQuantity(e.target.value)} /></label><label>Quantity used<input type="number" min="0" step="any" value={used} onChange={e => setUsed(e.target.value)} /></label><label>Unit<select value={quantityUnit} onChange={e => setQuantityUnit(e.target.value)}>{QUANTITY_UNITS.map(unit => <option key={unit} value={unit}>{unit}</option>)}</select></label><label>Location<select value={location} onChange={e => setLocation(e.target.value as InventoryItem['location'])}><option>Refrigerator</option><option>Freezer</option><option>Pantry</option><option>Other</option></select></label><label>Expiration<input type="date" value={expiration} onChange={e => { setExpiration(e.target.value); if (e.target.value) setEstimated(false) }} /></label></div>
+        {estimated && expiration && (
+            <button
+                type="button"
+                className="ghost"
+                onClick={() => setEstimated(false)}
+            >
+                Confirm as exact expiration date
+            </button>
+        )}
+        <p className="muted">The amount used will be subtracted from your current inventory when you save.</p>{estimated && expiration && <div className="success" role="status">This expiration date is currently an estimate. Enter an exact date to replace it.</div>}{error && <div className="error add-inventory-error" role="alert">{error}</div>}<div className="modal-actions"><button className="ghost" onClick={close}>Cancel</button><button className="primary" onClick={submit}>Save changes</button></div></div></div>
+}
 
-function AddInventory({open,close,add}:{open:boolean;close():void;add:(i:InventoryItem)=>void}){const[name,setName]=useState(''),[quantity,setQuantity]=useState('1'),[quantityUnit,setQuantityUnit]=useState('items'),[location,setLocation]=useState<InventoryItem['location']>('Pantry'),[expiration,setExpiration]=useState(''),[estimateDays,setEstimateDays]=useState('7'),[estimatePrompt,setEstimatePrompt]=useState(false),[error,setError]=useState('');if(!open)return null;const save=(date?:string,estimated=false)=>{const amount=Number(quantity);add({id:crypto.randomUUID(),name:name.trim(),category:'Ingredient',quantity:amount,quantityUnit,location,expiration:date,estimated,status:'active',householdId:H,updatedAt:new Date().toISOString()});close();setName('');setQuantity('1');setQuantityUnit('items');setExpiration('');setEstimateDays('7');setEstimatePrompt(false);setError('')};const submit=()=>{const amount=Number(quantity);if(!name.trim()){setError('Product name is required. Please enter an item name.');return;}if(!quantity.trim()||!Number.isFinite(amount)||amount<=0){setError('Quantity must be greater than zero. Please enter a valid quantity.');return;}setError('');if(!expiration){setEstimatePrompt(true);return;}save(expiration,false)};const saveEstimate=()=>{const days=Number(estimateDays);if(!Number.isInteger(days)||days<1||days>365){setError('Choose an estimate between 1 and 365 days.');return;}const date=new Date();date.setHours(12,0,0,0);date.setDate(date.getDate()+days);const estimatedDate=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');save(estimatedDate,true)};return <div className="modal-backdrop"><div className="modal"><div className="modal-head"><h2>Add ingredient</h2><button className="close" onClick={close}><X/></button></div><div className="form-grid"><label>Name<input value={name} onChange={e=>{setName(e.target.value);if(e.target.value.trim())setError('')}} autoFocus aria-invalid={Boolean(error)}/></label><label>Quantity<input type="number" min="0.01" step="any" value={quantity} onChange={e=>setQuantity(e.target.value)}/></label><label>Unit<select value={quantityUnit} onChange={e=>setQuantityUnit(e.target.value)}>{QUANTITY_UNITS.map(unit=><option key={unit} value={unit}>{unit}</option>)}</select></label><label>Location<select value={location} onChange={e=>setLocation(e.target.value as InventoryItem['location'])}><option>Refrigerator</option><option>Freezer</option><option>Pantry</option><option>Other</option></select></label><label>Exact expiration date<input type="date" value={expiration} onChange={e=>{setExpiration(e.target.value);setEstimatePrompt(false)}}/></label></div>{estimatePrompt&&<div className="estimate-prompt"><h3>No expiration date entered</h3><p>Would you like to estimate how many days this item will last?</p><label>Estimated days until expiration<select value={estimateDays} onChange={e=>setEstimateDays(e.target.value)}><option value="1">1 day</option><option value="3">3 days</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option></select></label><div className="modal-actions"><button className="ghost" onClick={()=>setEstimatePrompt(false)}>Go back</button><button className="primary" onClick={saveEstimate}>Save estimated date</button></div></div>}{error&&<div id="add-inventory-name-error" className="error add-inventory-error" role="alert">{error}</div>}{!estimatePrompt&&<button className="primary wide" onClick={submit}>Add to inventory</button>}</div></div>}
+
+function AddInventory({
+    open,
+    close,
+    add
+}: {
+    open: boolean;
+    close(): void;
+    add: (i: InventoryItem) => void;
+}) {
+    const [name, setName] = useState('');
+    const [category, setCategory] = useState('Ingredient');
+    const [quantity, setQuantity] = useState('1');
+    const [quantityUnit, setQuantityUnit] = useState('items');
+    const [location, setLocation] =
+        useState<InventoryItem['location']>('Pantry');
+
+    const [expiration, setExpiration] = useState('');
+    const [estimateDays, setEstimateDays] = useState('7');
+    const [estimatePrompt, setEstimatePrompt] = useState(false);
+    const [error, setError] = useState('');
+
+    if (!open) return null;
+
+    const save = (date?: string, estimated = false) => {
+        const amount = Number(quantity);
+        if (!name.trim()) { setError('Product name is required.'); return; }
+        if (!quantity.trim() || !Number.isFinite(amount) || amount <= 0) { setError('Quantity must be greater than zero.'); return; }
+        if (date && !isValidExpirationDate(date)) { setError('Enter a valid expiration date.'); return; }
+        add({
+            id: crypto.randomUUID(),
+            name: name.trim(),
+            category,
+            quantity: Number(quantity),
+            quantityUnit,
+            location,
+            expiration: date,
+            estimated,
+            status: 'active',
+            householdId: H,
+            updatedAt: new Date().toISOString()
+        });
+
+        close();
+        setName('');
+        setCategory('Ingredient');
+        setQuantity('1');
+        setQuantityUnit('items');
+        setLocation('Pantry');
+        setExpiration('');
+        setEstimateDays('7');
+        setEstimatePrompt(false);
+        setError('');
+    };
+
+    const submit = () => {
+        const amount = Number(quantity);
+
+        if (!name.trim()) {
+            setError('Product name is required.');
+            return;
+        }
+
+        if (
+            !quantity.trim() ||
+            !Number.isFinite(amount) ||
+            amount <= 0
+        ) {
+            setError('Quantity must be greater than zero.');
+            return;
+        }
+
+        if (
+            expiration &&
+            !isValidExpirationDate(expiration)
+        ) {
+            setError('Enter a valid expiration date.');
+            return;
+        }
+
+        setError('');
+
+        if (!expiration) {
+            setEstimatePrompt(true);
+            return;
+        }
+
+        save(expiration, false);
+    };
+
+    const saveEstimate = () => {
+        const days = Number(estimateDays);
+
+        if (
+            !Number.isInteger(days) ||
+            days < 1 ||
+            days > 365
+        ) {
+            setError('Choose an estimate between 1 and 365 days.');
+            return;
+        }
+
+        const estimatedDate =
+            estimateExpirationDate(today(), days);
+
+        save(estimatedDate, true);
+    };
+
+    return (
+        <div className="modal-backdrop">
+            <div className="modal">
+
+                <div className="modal-head">
+                    <h2>Add ingredient</h2>
+                    <button className="close" onClick={close}>
+                        <X/>
+                    </button>
+                </div>
+
+                <div className="form-grid">
+
+                    <label>
+                        Name
+                        <input
+                            value={name}
+                            onChange={e => {
+                                setName(e.target.value);
+                                setError('');
+                            }}
+                            autoFocus
+                        />
+                    </label>
+
+                    <label>
+                        Category
+                        <select
+                            value={category}
+                            onChange={e => setCategory(e.target.value)}
+                        >
+                            {[
+                                'Ingredient',
+                                'Produce',
+                                'Dairy',
+                                'Meat',
+                                'Seafood',
+                                'Bakery',
+                                'Grains',
+                                'Sauce',
+                                'Beverages',
+                                'Snacks',
+                                'Frozen',
+                                'Other'
+                            ].map(c => (
+                                <option key={c} value={c}>
+                                    {c}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+
+                    <label>
+                        Quantity
+                        <input
+                            type="number"
+                            min="0.01"
+                            step="any"
+                            value={quantity}
+                            onChange={e => setQuantity(e.target.value)}
+                        />
+                    </label>
+
+                    <label>
+                        Unit
+                        <select
+                            value={quantityUnit}
+                            onChange={e => setQuantityUnit(e.target.value)}
+                        >
+                            {QUANTITY_UNITS.map(unit => (
+                                <option key={unit} value={unit}>
+                                    {unit}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+
+                    <label>
+                        Location
+                        <select
+                            value={location}
+                            onChange={e => setLocation(
+                                e.target.value as InventoryItem['location']
+                            )}
+                        >
+                            <option>Refrigerator</option>
+                            <option>Freezer</option>
+                            <option>Pantry</option>
+                            <option>Other</option>
+                        </select>
+                    </label>
+
+                    <label>
+                        Exact expiration date
+                        <input
+                            type="date"
+                            value={expiration}
+                            onChange={e => {
+                                setExpiration(e.target.value);
+                                setEstimatePrompt(false);
+                            }}
+                        />
+                    </label>
+
+                </div>
+
+                {estimatePrompt && (
+                    <div className="estimate-prompt">
+                        <h3>No expiration date entered</h3>
+
+                        <p>
+                            Would you like to estimate how many
+                            days this item will last?
+                        </p>
+
+                        <label>
+                            Estimated days until expiration
+                            <select
+                                value={estimateDays}
+                                onChange={e =>
+                                    setEstimateDays(e.target.value)
+                                }
+                            >
+                                {[1, 2, 3, 7, 14, 30, 60, 90].map(days => (
+                                    <option key={days} value={days}>
+                                        {days} day(s)
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+
+                        <div className="modal-actions">
+
+                            <button
+                                className="ghost"
+                                onClick={() => setEstimatePrompt(false)}
+                            >
+                                Go back
+                            </button>
+
+                            <button
+                                className="ghost"
+                                onClick={() => save(undefined, false)}
+                            >
+                                Save without date
+                            </button>
+
+                            <button
+                                className="primary"
+                                onClick={saveEstimate}
+                            >
+                                Save estimated date
+                            </button>
+
+                        </div>
+                    </div>
+                )}
+
+                {error && (
+                    <div
+                        className="error add-inventory-error"
+                        role="alert"
+                    >
+                        {error}
+                    </div>
+                )}
+
+                {!estimatePrompt && (
+                    <button
+                        className="primary wide"
+                        onClick={submit}
+                    >
+                        Add to inventory
+                    </button>
+                )}
+
+            </div>
+        </div>
+    );
+}
 
 declare global{interface Window{BarcodeDetector?:new(o:{formats:string[]})=>{detect:(s:CanvasImageSource)=>Promise<Array<{rawValue:string}>>}}}
 function Scanner({add}:{add:(i:InventoryItem)=>void}){const video=useRef<HTMLVideoElement>(null),stream=useRef<MediaStream|null>(null),timer=useRef<number|null>(null);const[code,setCode]=useState('012345678905'),[name,setName]=useState(''),[message,setMessage]=useState(''),[camera,setCamera]=useState(false),[error,setError]=useState('');useEffect(()=>()=>{if(timer.current)cancelAnimationFrame(timer.current);stream.current?.getTracks().forEach(t=>t.stop())},[]);const stop=()=>{if(timer.current)cancelAnimationFrame(timer.current);stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;setCamera(false)};const start=async()=>{setError('');if(!navigator.mediaDevices?.getUserMedia){setError('Live camera unavailable. Use manual lookup below.');return}try{stream.current=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});if(video.current){video.current.srcObject=stream.current;await video.current.play()}setCamera(true);if(window.BarcodeDetector){const d=new window.BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128']});const scan=async()=>{if(video.current&&video.current.readyState>=2){try{const x=await d.detect(video.current);if(x[0]?.rawValue){setCode(x[0].rawValue);setName(x[0].rawValue==='012345678905'?'Campus Tomato Sauce':'');setMessage(`Barcode detected: ${x[0].rawValue}`);return}}catch{}}timer.current=requestAnimationFrame(scan)};timer.current=requestAnimationFrame(scan)}else setMessage('Camera live. BarcodeDetector unavailable; verify manually.')}catch{setError('Camera permission denied or unavailable. Use manual lookup below.')}};const lookup=()=>{if(!/^\d{6,13}$/.test(code)){setMessage('');setError('Enter a 6–13 digit barcode.');return;}if(code==='012345678905'){setError('');setName('Campus Tomato Sauce');setMessage('Barcode recognized: Campus Tomato Sauce');return;}setMessage('');setError('No product was found for this barcode. Enter the product name below to add it manually.');setName('')};const submit=()=>{if(!name.trim()){setMessage('');setError('Enter a product name to complete manual entry.');return}add({id:crypto.randomUUID(),name:name.trim(),category:'Scanned item',quantity:1,quantityUnit:'items',location:'Pantry',barcode:code,expiration:undefined,estimated:true,status:'active',householdId:H,updatedAt:new Date().toISOString()});setMessage(`${name.trim()} added to inventory.`);setName('')};return <div className="content scanner-page"><section className="panel"><h2>Live barcode scanner</h2><div className="camera-shell">{camera?<video ref={video} muted playsInline/>:<Camera size={42}/>}</div><div className="scanner-form">{camera?<button className="danger" onClick={stop}>Stop camera</button>:<button className="primary" onClick={start}>Start camera</button>}<label>Barcode<input value={code} onChange={e=>{setCode(e.target.value);setError('')}}/></label><button className="ghost" onClick={lookup}>Look up</button><label>Product name<input value={name} onChange={e=>{setName(e.target.value);if(e.target.value.trim())setError('')}} placeholder="Enter product name for manual entry"/></label><button className="primary" onClick={submit}>Add to inventory</button></div>{error&&<div className="error">{error}</div>}{message&&<div className="success">{message}</div>}</section></div>}
@@ -456,7 +1263,7 @@ function Account({user,settings,logout,open,onHouseholdCreated}:{user:any;settin
  </div>;
 }
 
-createRoot(document.getElementById('root')!).render(<App/>);
+
 function ExpirationNotifications({items}:{items:InventoryItem[]}){const soon=items.filter(item=>item.status==='active'&&item.quantity>0&&item.expiration).map(item=>({...item,remaining:daysUntil(item.expiration!,today())})).filter(item=>item.remaining>=0&&item.remaining<=2).sort((a,b)=>a.remaining-b.remaining);if(!soon.length)return null;return <aside className="expiration-notifications" role="status" aria-label="Expiration notifications"><div><b>Household expiration alerts</b><span>Shared with household members</span></div><ul>{soon.map(item=><li key={item.id}><strong>{item.name}</strong><span>Expires {new Date(item.expiration!+'T00:00:00').toLocaleDateString()} · {item.remaining===0?'today':`${item.remaining} ${item.remaining===1?'day':'days'} left`}</span></li>)}</ul></aside>}
 const decodePushKey=(value:string)=>{const padding='='.repeat((4-value.length%4)%4);const raw=atob((value+padding).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...raw].map(char=>char.charCodeAt(0)))};
 function PushNotificationButton({items,householdId,userId}:{items:InventoryItem[];householdId:string;userId?:number}){const[busy,setBusy]=useState(false);const[message,setMessage]=useState('');const enable=async()=>{setBusy(true);setMessage('');try{if(!('Notification'in window)||!('serviceWorker'in navigator))throw new Error('Push notifications are not supported by this browser.');if(!householdId)throw new Error('Join a household before enabling push notifications.');const permission=await Notification.requestPermission();if(permission!=='granted')throw new Error('Notification permission was not granted.');const keyResponse=await fetch('/api/push/vapid-public-key');const keyData=await keyResponse.json();if(!keyResponse.ok)throw new Error(keyData.error||'Push notifications are not configured.');const registration=await navigator.serviceWorker.register('/service-worker.js');await registration.update();const activeRegistration=await navigator.serviceWorker.ready;const subscription=await activeRegistration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodePushKey(keyData.publicKey)});const saveResponse=await fetch('/api/push/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({householdId:Number(householdId),userId,subscription})});const saveData=await saveResponse.json();if(!saveResponse.ok)throw new Error(saveData.error||'Unable to enable push notifications.');const products=items.filter(item=>item.status==='active'&&item.quantity>0&&item.expiration).map(item=>({...item,daysUntilExpiration:daysUntil(item.expiration!,today()),expirationDate:item.expiration}));await fetch('/api/push/notify-expiring',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({householdId:Number(householdId),products})});setMessage('Push notifications enabled for this household.');}catch(error){setMessage(error instanceof Error?error.message:'Unable to enable push notifications.');}finally{setBusy(false)}};return <div className="push-notification-control"><button className="ghost" type="button" onClick={enable} disabled={busy}>{busy?'Enabling…':'Enable push notifications'}</button>{message&&<small>{message}</small>}</div>}
@@ -465,3 +1272,5 @@ function PhotoCapture({onPhoto}:{onPhoto:(photo:string)=>void}){const video=useR
 function EditManualRecipe({recipe,close}:{recipe:Recipe;close():void}){const[title,setTitle]=useState(recipe.name),[ingredients,setIngredients]=useState(recipe.ingredients.map(item=>item.name).join(', ')),[dietary,setDietary]=useState(recipe.dietary),[allergens,setAllergens]=useState(recipe.allergies),[equipment,setEquipment]=useState(recipe.equipment),[instructions,setInstructions]=useState(recipe.instructions.join('\n')),[image,setImage]=useState(recipe.image||''),[error,setError]=useState(''),[saving,setSaving]=useState(false);const flip=(value:string,setter:React.Dispatch<React.SetStateAction<string[]>>)=>setter(current=>current.includes(value)?current.filter(item=>item!==value):[...current,value]);const save=async()=>{const steps=instructions.split(/\r?\n/).map(step=>step.trim()).filter(Boolean);const names=ingredients.split(',').map(value=>value.trim()).filter(Boolean);if(!title.trim()){setError('Recipe title is missing. Please enter a title before saving.');return;}if(!steps.length){setError('Add at least one instruction before saving.');return;}setSaving(true);setError('');try{const response=await fetch('/api/recipes/manual/'+encodeURIComponent(recipe.source?.id||''),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:title.trim(),ingredients:names,instructions:steps,dietary,allergens,equipment,image})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Unable to update recipe.');const updated={...data.recipe,saved:recipe.saved};const current=load<Recipe[]>('kt-recipes',[]).map(item=>item.id===recipe.id?updated:item);localStorage.setItem('kt-recipes',JSON.stringify(current));window.location.reload();}catch(err){setError(err instanceof Error?err.message:'Unable to update recipe.');}finally{setSaving(false);}};return <div className="modal-backdrop"><div className="modal manual-recipe-modal"><div className="modal-head"><h2>Edit recipe</h2><button className="close" type="button" onClick={close}><X/></button></div><label>Recipe title<input autoFocus value={title} onChange={e=>setTitle(e.target.value)}/></label><div className="manual-photo-field"><span>Recipe photo</span><div className="manual-photo-actions"><label className="ghost photo-picker">Choose photo<input type="file" accept="image/*" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;try{setImage(await readRecipePhoto(file))}catch(err){setError(err instanceof Error?err.message:'Unable to add photo.')}}}/></label><PhotoCapture onPhoto={setImage}/></div>{image&&<img className="manual-photo-preview" src={image} alt="Manual recipe preview"/>}</div><label>Ingredients<input value={ingredients} onChange={e=>setIngredients(e.target.value)} placeholder="Separate ingredients with commas"/><small className="muted">Use the current inventory names where possible.</small></label><fieldset><legend>Dietary restrictions</legend><div className="manual-options">{['vegetarian','vegan'].map(option=><label key={option}><input type="checkbox" checked={dietary.includes(option)} onChange={()=>flip(option,setDietary)}/><span>{option}</span></label>)}</div></fieldset><fieldset><legend>Allergens to avoid</legend><div className="manual-options">{['peanuts','tree nuts','dairy','eggs','gluten','soy','fish','shellfish'].map(option=><label key={option}><input type="checkbox" checked={allergens.includes(option)} onChange={()=>flip(option,setAllergens)}/><span>{option}</span></label>)}</div></fieldset><fieldset><legend>Equipment required</legend><div className="manual-options">{['Stovetop','Oven','Pan','Pot','Blender','Grill','Baking sheet'].map(option=><label key={option}><input type="checkbox" checked={equipment.includes(option)} onChange={()=>flip(option,setEquipment)}/><span>{option}</span></label>)}</div></fieldset><label>Instructions<textarea rows={8} value={instructions} onChange={e=>setInstructions(e.target.value)}/></label>{error&&<div className="error" role="alert">{error}</div>}<div className="modal-actions"><button className="ghost" type="button" onClick={close}>Cancel</button><button className="primary" type="button" onClick={save} disabled={saving}>{saving?'Saving…':'Save changes'}</button></div></div></div>}
 function ManualRecipeV2({activeIngredients,close}:{activeIngredients:InventoryItem[];close():void}){const[title,setTitle]=useState(''),[selected,setSelected]=useState<string[]>([]),[dietary,setDietary]=useState<string[]>([]),[allergens,setAllergens]=useState<string[]>([]),[equipment,setEquipment]=useState<string[]>([]),[instructions,setInstructions]=useState(''),[image,setImage]=useState(''),[error,setError]=useState(''),[saving,setSaving]=useState(false);const diets=['Vegetarian','Vegan'];const allergyOptions=['Peanuts','Tree nuts','Dairy','Eggs','Gluten','Soy','Fish','Shellfish'];const equipmentOptions=['Stovetop','Oven','Pan','Pot','Blender','Grill','Baking sheet'];const flip=(value:string,setter:React.Dispatch<React.SetStateAction<string[]>>)=>setter(current=>current.includes(value)?current.filter(item=>item!==value):[...current,value]);const save=async()=>{if(!title.trim()){setError('Recipe title is missing. Please enter a title before saving.');return;}const steps=instructions.split(/\r?\n/).map(step=>step.trim()).filter(Boolean);if(!steps.length){setError('Add at least one instruction before saving.');return;}setSaving(true);setError('');try{const response=await fetch('/api/recipes/manual',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:title.trim(),ingredients:selected,instructions:steps,dietary:dietary.map(value=>value.toLowerCase()),allergens:allergens.map(value=>value.toLowerCase()),equipment,image})});const data=await response.json();if(!response.ok)throw new Error(data.message||'Unable to save recipe.');const recipe={...data.recipe,saved:true};const current=load<Recipe[]>('kt-recipes',[]).filter(item=>item.source?.id||item.source?.provider);localStorage.setItem('kt-recipes',JSON.stringify([...current,recipe]));window.location.reload();}catch(err){setError(err instanceof Error?err.message:'Unable to save recipe.');}finally{setSaving(false);}};return <div className="modal-backdrop"><div className="modal manual-recipe-modal"><div className="modal-head"><h2>Create recipe manually</h2><button className="close" type="button" onClick={close}><X/></button></div><label>Recipe title<input autoFocus value={title} onChange={e=>{setTitle(e.target.value);if(e.target.value.trim())setError('')}} placeholder="e.g. Spinach pasta"/></label><div className="manual-photo-field"><span>Recipe photo</span><div className="manual-photo-actions"><label className="ghost photo-picker">Choose photo<input type="file" accept="image/*" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;try{setImage(await readRecipePhoto(file))}catch(err){setError(err instanceof Error?err.message:'Unable to add photo.')}}}/></label><PhotoCapture onPhoto={setImage}/></div>{image&&<img className="manual-photo-preview" src={image} alt="Manual recipe preview"/>}</div><fieldset><legend>Ingredients from current inventory</legend>{activeIngredients.length?activeIngredients.map(item=><label className="ingredient-row" key={item.id}><input type="checkbox" checked={selected.includes(item.name)} onChange={()=>flip(item.name,setSelected)}/><span><b>{item.name}</b><small>{item.quantity} {item.quantityUnit||'items'}</small></span></label>):<p className="muted">No active inventory ingredients available.</p>}</fieldset><fieldset><legend>Dietary restrictions</legend><div className="manual-options">{diets.map(option=><label key={option}><input type="checkbox" checked={dietary.includes(option)} onChange={()=>flip(option,setDietary)}/><span>{option}</span></label>)}</div></fieldset><fieldset><legend>Allergens to avoid</legend><div className="manual-options">{allergyOptions.map(option=><label key={option}><input type="checkbox" checked={allergens.includes(option)} onChange={()=>flip(option,setAllergens)}/><span>{option}</span></label>)}</div></fieldset><fieldset><legend>Equipment required</legend><div className="manual-options">{equipmentOptions.map(option=><label key={option}><input type="checkbox" checked={equipment.includes(option)} onChange={()=>flip(option,setEquipment)}/><span>{option}</span></label>)}</div></fieldset><label>Instructions<textarea rows={7} value={instructions} onChange={e=>setInstructions(e.target.value)} placeholder="Enter one step per line"/></label>{error&&<div className="error" role="alert">{error}</div>}<div className="modal-actions"><button className="ghost" type="button" onClick={close}>Cancel</button><button className="primary" type="button" onClick={save} disabled={saving}>{saving?'Saving…':'Save recipe'}</button></div></div></div>}
 function ManualRecipe({activeIngredients,close}:{activeIngredients:InventoryItem[];close():void}){const[title,setTitle]=useState(''),[selected,setSelected]=useState<string[]>([]),[instructions,setInstructions]=useState(''),[error,setError]=useState(''),[saving,setSaving]=useState(false);const save=async()=>{if(!title.trim()){setError('Recipe title is missing. Please enter a title before saving.');return;}const steps=instructions.split(/\r?\n/).map(step=>step.trim()).filter(Boolean);if(!steps.length){setError('Add at least one instruction before saving.');return;}setSaving(true);setError('');try{const response=await fetch('/api/recipes/manual',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:title.trim(),ingredients:selected,instructions:steps})});const data=await response.json();if(!response.ok)throw new Error(data.message||'Unable to save recipe.');const recipe={...data.recipe,saved:true};const current=load<Recipe[]>('kt-recipes',[]).filter(item=>item.source?.id||item.source?.provider);localStorage.setItem('kt-recipes',JSON.stringify([...current,recipe]));window.location.reload();}catch(err){setError(err instanceof Error?err.message:'Unable to save recipe.');}finally{setSaving(false);}};return <div className="modal-backdrop"><div className="modal manual-recipe-modal"><div className="modal-head"><h2>Create recipe</h2><button className="close" type="button" onClick={close}><X/></button></div><label>Recipe title<input autoFocus value={title} onChange={e=>{setTitle(e.target.value);if(e.target.value.trim())setError('')}} placeholder="e.g. Spinach pasta"/></label><fieldset><legend>Ingredients from current inventory</legend>{activeIngredients.length?activeIngredients.map(item=><label className="ingredient-row" key={item.id}><input type="checkbox" checked={selected.includes(item.name)} onChange={()=>setSelected(current=>current.includes(item.name)?current.filter(name=>name!==item.name):[...current,item.name])}/><span><b>{item.name}</b><small>{item.quantity} {item.quantityUnit||'items'}</small></span></label>):<p className="muted">No active inventory ingredients available.</p>}</fieldset><label>Instructions<textarea rows={7} value={instructions} onChange={e=>setInstructions(e.target.value)} placeholder="Enter one step per line"/></label>{error&&<div className="error" role="alert">{error}</div>}<div className="modal-actions"><button className="ghost" type="button" onClick={close}>Cancel</button><button className="primary" type="button" onClick={save} disabled={saving}>{saving?'Saving…':'Save recipe'}</button></div></div></div>}
+
+createRoot(document.getElementById('root')!).render(<App/>);

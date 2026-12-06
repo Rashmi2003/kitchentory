@@ -206,7 +206,13 @@ export function normalizeExternalRecipe(recipe, inventory = []) {
         instructions,
         dietary,
         allergies: [],
-        equipment: [],
+        equipment: [...new Set(
+    (recipe.analyzedInstructions || [])
+        .flatMap(section => section.steps || [])
+        .flatMap(step => step.equipment || [])
+        .map(item => normalize(item.name))
+        .filter(Boolean)
+)],
         notes: 'Review ingredients and preparation instructions before cooking.',
         availableIngredients,
         missing,
@@ -255,12 +261,9 @@ export function rankExternalRecipes(
     // External recipes do not yet have verified
     // allergen or equipment metadata.
     // Use the existing database for these requests.
-    if (
-        allergies.length ||
-        preferences.availableEquipment?.length
-    ) {
-        return [];
-    }
+    if (allergies.length) {
+    return [];
+}
 
     return recipes
         .map(recipe =>
@@ -270,6 +273,12 @@ export function rankExternalRecipes(
         .filter(recipe => recipe !== null)
 
         .filter(recipe => recipe.matched > 0)
+        .filter(recipe =>
+    matchesEquipment(
+        recipe.equipment,
+        preferences.availableEquipment || []
+    )
+)
 
         .filter(recipe =>
             !cuisine ||
@@ -310,12 +319,9 @@ export async function getExternalRecommendations(
 ) {
     const preferences = payload.preferences || {};
 
-    if (
-        preferences.allergies?.length ||
-        preferences.availableEquipment?.length
-    ) {
-        return [];
-    }
+    if (preferences.allergies?.length) {
+    return [];
+}
 
     const recipes = await fetchExternalRecipes(
         payload,
@@ -323,4 +329,57 @@ export async function getExternalRecommendations(
     );
 
     return rankExternalRecipes(recipes, payload);
+}
+export function equipmentCategory(name) {
+    const value = normalize(name);
+
+    if (/microwave/.test(value)) {
+        return 'microwave';
+    }
+
+    if (/toaster oven/.test(value)) {
+        return 'toaster oven';
+    }
+
+    if (/air fryer/.test(value)) {
+        return 'air fryer';
+    }
+
+    if (/oven/.test(value)) {
+        return 'oven';
+    }
+
+    if (/stove|skillet|saucepan|frying pan|pot|wok|^pan$/.test(value)) {
+        return 'stovetop';
+    }
+
+    if (/food processor/.test(value)) {
+        return 'food processor';
+    }
+
+    if (/blender/.test(value)) {
+        return 'blender';
+    }
+
+    if (/toaster/.test(value)) {
+        return 'toaster';
+    }
+
+    return value;
+}
+
+export function matchesEquipment(required = [], available = []) {
+    if (!available.length) {
+        return true;
+    }
+
+    if (!required.length) {
+        return false;
+    }
+
+    const supported = available.map(equipmentCategory);
+
+    return required.every(item =>
+        supported.includes(equipmentCategory(item))
+    );
 }

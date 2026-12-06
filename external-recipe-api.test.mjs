@@ -389,3 +389,118 @@ describe('Recipe recommendation filtering', () => {
     });
 
 });
+describe('Equipment compatibility', () => {
+
+    const equipmentRecipe = {
+        ...recipe,
+        analyzedInstructions: [
+            {
+                steps: [
+                    {
+                        step: 'Prepare ingredients.',
+                        equipment: []
+                    },
+                    {
+                        step: 'Heat the frying pan.',
+                        equipment: [
+                            { name: 'frying pan' }
+                        ]
+                    },
+                    {
+                        step: 'Cook the chicken.',
+                        equipment: [
+                            { name: 'frying pan' }
+                        ]
+                    },
+                    {
+                        step: 'Serve with rice.',
+                        equipment: []
+                    }
+                ]
+            }
+        ]
+    };
+
+    it('extracts equipment from recipe instructions', () => {
+        const result = normalizeExternalRecipe(
+            equipmentRecipe,
+            inventory
+        );
+
+        expect(result.equipment)
+            .toEqual(['frying pan']);
+    });
+
+    it('accepts compatible stovetop equipment', () => {
+        const result = rankExternalRecipes(
+            [equipmentRecipe],
+            {
+                ...payload,
+                preferences: {
+                    ...payload.preferences,
+                    availableEquipment: ['Stovetop']
+                }
+            }
+        );
+
+        expect(result).toHaveLength(1);
+    });
+
+    it('rejects incompatible cooking equipment', () => {
+        const result = rankExternalRecipes(
+            [equipmentRecipe],
+            {
+                ...payload,
+                preferences: {
+                    ...payload.preferences,
+                    availableEquipment: ['Microwave']
+                }
+            }
+        );
+
+        expect(result).toEqual([]);
+    });
+
+    it('rejects missing equipment metadata when restricted', () => {
+        const result = rankExternalRecipes(
+            [recipe],
+            {
+                ...payload,
+                preferences: {
+                    ...payload.preferences,
+                    availableEquipment: ['Oven']
+                }
+            }
+        );
+
+        expect(result).toEqual([]);
+    });
+
+    it('allows recipes without equipment restrictions', () => {
+        const result = rankExternalRecipes(
+            [equipmentRecipe],
+            payload
+        );
+
+        expect(result).toHaveLength(1);
+    });
+
+    it('retrieves recipes with compatible equipment', async () => {
+        const result = await getExternalRecommendations(
+            {
+                ...payload,
+                preferences: {
+                    ...payload.preferences,
+                    availableEquipment: ['Stovetop']
+                }
+            },
+            {
+                apiKey: 'test-key',
+                fetchImpl: mockFetch([equipmentRecipe])
+            }
+        );
+
+        expect(result).toHaveLength(1);
+    });
+
+});

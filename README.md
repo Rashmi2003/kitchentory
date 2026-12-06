@@ -43,3 +43,6 @@ Test inventory: Spinach 1 (Refrigerator, 2026-11-20), Pasta 2 (Pantry, 2026-12-2
 ## Persistence and testing
 
 Inventory, saved recipes, account settings, and login state persist in browser `localStorage`. Run `npm test` and `npm run build`.
+# Browser push notifications
+
+To enable expiration push notifications, set `VAPID_SUBJECT`, `VAPID_PUBLIC_KEY`, and `VAPID_PRIVATE_KEY` in the project-root `.env`. Generate a VAPID pair with `npx web-push generate-vapid-keys`. Never commit `.env` or the private key. Push requires HTTPS in production; localhost is allowed for local testing.

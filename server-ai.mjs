@@ -1,15 +1,89 @@
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'node:path';
-import { databaseStatus, getDatabaseRecipes } from './recipe-database.mjs';
+import * as webpush from 'web-push';
+import { createManualRecipe, databaseStatus, deleteManualRecipe, getDatabaseRecipes, getManualRecipes, updateManualRecipe } from './recipe-database.mjs';
 import { registerUser, authenticateUser, createPasswordResetToken, resetUserPassword } from './auth-database.mjs';
-import { createHousehold, getHouseholdsForOwner, updateHouseholdMembers, deleteHousehold, updateHouseholdPreferences, createHouseholdInvitation, getHouseholdInvitations, getHouseholdInvitationByToken, acceptHouseholdInvitation } from './household-database.mjs';
+import { createHousehold, getHouseholdsForOwner, updateHouseholdMembers, deleteHousehold, updateHouseholdPreferences, createHouseholdInvitation, getHouseholdInvitations, getHouseholdInvitationByToken, acceptHouseholdInvitation, savePushSubscription, getPushSubscriptions, removePushSubscription } from './household-database.mjs';
+
+try { process.loadEnvFile?.(); } catch { /* .env is optional in deployments without push configured */ }
 
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '4mb' }));
 let requestNumber = 0;
+const vapidPublicKey = process.env.VAPID_PUBLIC_KEY || '';
+const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY || '';
+const pushConfigured = Boolean(vapidPublicKey && vapidPrivateKey && process.env.VAPID_SUBJECT);
+if (pushConfigured) webpush.setVapidDetails(process.env.VAPID_SUBJECT, vapidPublicKey, vapidPrivateKey);
 
-app.get('/health', (req, res) => res.json({ status: 'ok' }));
+const errorCode = (message) => String(message || 'Request failed')
+  .toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'api_error';
+const safeRequestPath = (value) => String(value || '').replace(/(\/invitations\/)[^/]+/g, '$1[redacted]').split('?')[0];
+
+// Keep all API errors machine-readable while preserving readable messages for
+// the UI, including errors returned by older route handlers.
+app.use((req, res, next) => {
+  if (req.path.startsWith('/api')) {
+    const json = res.json.bind(res);
+    res.json = (body) => {
+      if (res.statusCode >= 400) {
+        const message = body?.message || (body?.error && !/^[a-z0-9_]+$/.test(String(body.error)) ? body.error : null) || 'Request failed.';
+        return json({ error: String(message), code: body?.code || (body?.error && /^[a-z0-9_]+$/.test(String(body.error)) ? body.error : errorCode(message)) });
+      }
+      return json(body);
+    };
+  }
+  next();
+});
+
+app.use((req, res, next) => {
+  if (!req.path.startsWith('/api')) return next();
+  res.on('finish', () => console.info(`[api] ${req.method} ${safeRequestPath(req.originalUrl)} -> ${res.statusCode}`));
+  next();
+});
+
+app.get(['/health', '/api/health'], (req, res) => res.json({ status: 'ok' }));
+
+app.get('/api/push/vapid-public-key', (req, res) => {
+  if (!pushConfigured) return res.status(503).json({ error: 'Push notifications are not configured on this server.', code: 'push_not_configured' });
+  return res.json({ publicKey: vapidPublicKey });
+});
+
+app.post('/api/push/subscribe', (req, res) => {
+  if (!pushConfigured) return res.status(503).json({ error: 'Push notifications are not configured on this server.', code: 'push_not_configured' });
+  const result = savePushSubscription({ householdId: Number(req.body?.householdId), userId: Number(req.body?.userId), subscription: req.body?.subscription });
+  if (!result.success) return res.status(400).json({ error: result.error, code: 'invalid_push_subscription' });
+  return res.json(result);
+});
+
+app.post('/api/push/notify-expiring', async (req, res) => {
+  if (!pushConfigured) return res.status(503).json({ error: 'Push notifications are not configured on this server.', code: 'push_not_configured' });
+  const householdId = Number(req.body?.householdId);
+  const products = Array.isArray(req.body?.products) ? req.body.products : [];
+  const expiring = products.filter(product => product?.name && product?.expirationDate && Number(product.daysUntilExpiration) >= 0 && Number(product.daysUntilExpiration) <= 2);
+  if (!Number.isInteger(householdId) || !expiring.length) return res.json({ success: true, sent: 0 });
+  const notification = JSON.stringify({ title: 'Kitchentory expiration alert', body: expiring.map(product => `${product.name} expires ${product.expirationDate} (${product.daysUntilExpiration === 0 ? 'today' : `${product.daysUntilExpiration} days left`})`).join('; '), url: '/' });
+  let sent = 0;
+  for (const row of getPushSubscriptions(householdId)) {
+    try { await webpush.sendNotification(JSON.parse(row.subscriptionJson), notification); sent += 1; }
+    catch (error) { if (error?.statusCode === 404 || error?.statusCode === 410) removePushSubscription(row.endpoint); }
+  }
+  return res.json({ success: true, sent });
+});
+
+app.post('/api/push/notify-discarded', async (req, res) => {
+  if (!pushConfigured) return res.status(503).json({ error: 'Push notifications are not configured on this server.', code: 'push_not_configured' });
+  const householdId = Number(req.body?.householdId);
+  const products = Array.isArray(req.body?.products) ? req.body.products : [];
+  if (!Number.isInteger(householdId) || !products.length) return res.json({ success: true, sent: 0 });
+  const notification = JSON.stringify({ title: 'Kitchentory inventory update', body: products.map(product => `${product.name} expired on ${product.expirationDate} and was removed from active inventory.`).join(' '), url: '/?inventory=discarded' });
+  let sent = 0;
+  for (const row of getPushSubscriptions(householdId)) {
+    try { await webpush.sendNotification(JSON.parse(row.subscriptionJson), notification); sent += 1; }
+    catch (error) { if (error?.statusCode === 404 || error?.statusCode === 410) removePushSubscription(row.endpoint); }
+  }
+  return res.json({ success: true, sent });
+});
 
 app.post('/api/auth/register', (req, res) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
@@ -252,6 +326,42 @@ app.get('/api/recipes/status', (req, res) => {
   res.status(status.available ? 200 : 503).json(status.available ? status : { error: 'database_unavailable', message: 'Recipe database unavailable.' });
 });
 
+app.get('/api/recipes/manual', (req, res) => res.json({ recipes: getManualRecipes() }));
+
+app.post('/api/recipes/manual', (req, res) => {
+  const title = String(req.body?.title || '').trim();
+  const ingredients = Array.isArray(req.body?.ingredients) ? req.body.ingredients.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const instructions = Array.isArray(req.body?.instructions) ? req.body.instructions.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const dietary = Array.isArray(req.body?.dietary) ? req.body.dietary.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const allergens = Array.isArray(req.body?.allergens) ? req.body.allergens.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const equipment = Array.isArray(req.body?.equipment) ? req.body.equipment.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const image = typeof req.body?.image === 'string' && req.body.image.startsWith('data:image/') ? req.body.image : '';
+  if (!title) return res.status(400).json({ error: 'title_required', message: 'Recipe title is missing.' });
+  if (!instructions.length) return res.status(400).json({ error: 'instructions_required', message: 'Add at least one instruction before saving.' });
+  try { return res.status(201).json({ recipe: createManualRecipe({ title, ingredients, instructions, dietary, allergens, equipment, image }) }); } catch { return res.status(503).json({ error: 'database_unavailable', message: 'Recipe database unavailable.' }); }
+});
+
+app.put('/api/recipes/manual/:id', (req, res) => {
+  const title = String(req.body?.title || '').trim();
+  const ingredients = Array.isArray(req.body?.ingredients) ? req.body.ingredients.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const instructions = Array.isArray(req.body?.instructions) ? req.body.instructions.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const dietary = Array.isArray(req.body?.dietary) ? req.body.dietary.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const allergens = Array.isArray(req.body?.allergens) ? req.body.allergens.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const equipment = Array.isArray(req.body?.equipment) ? req.body.equipment.map(String).map(value => value.trim()).filter(Boolean) : [];
+  const image = typeof req.body?.image === 'string' && req.body.image.startsWith('data:image/') ? req.body.image : undefined;
+  if (!title) return res.status(400).json({ error: 'Recipe title is missing.', code: 'title_required' });
+  if (!instructions.length) return res.status(400).json({ error: 'Add at least one instruction before saving.', code: 'instructions_required' });
+  try {
+    const recipe = updateManualRecipe({ id: req.params.id, title, ingredients, instructions, dietary, allergens, equipment, image });
+    if (!recipe) return res.status(404).json({ error: 'Manual recipe not found.', code: 'manual_recipe_not_found' });
+    return res.json({ recipe });
+  } catch { return res.status(503).json({ error: 'Recipe database unavailable.', code: 'database_unavailable' }); }
+});
+
+app.delete('/api/recipes/manual/:id', (req, res) => {
+  try { return res.json({ deleted: deleteManualRecipe(req.params.id) }); } catch { return res.status(503).json({ error: 'database_unavailable', message: 'Recipe database unavailable.' }); }
+});
+
 app.post(['/api/recipes/recommendations', '/api/generate-recipes'], (req, res) => {
   requestNumber += 1;
   const inventory = Array.isArray(req.body?.inventory) ? req.body.inventory : [];
@@ -260,6 +370,16 @@ app.post(['/api/recipes/recommendations', '/api/generate-recipes'], (req, res) =
   if (result.error) return res.status(503).json({ error: result.error, message: 'Recipe database unavailable.' });
   console.log(`[recipe-database] request=${requestNumber} inventory=${inventory.length} selected=${selectedIngredients.length} results=${result.recipes.length}`);
   return res.json({ source: 'sqlite', recipes: result.recipes, notice: result.recipes.length ? 'Kitchentory recipe database recommendations.' : 'No matching recipes found for these ingredients and filters.' });
+});
+
+// API misses must never fall through to the SPA HTML document.
+app.use('/api', (req, res) => res.status(404).json({ error: 'API endpoint not found.', code: 'api_not_found' }));
+
+// Ensure unexpected API failures are JSON as well.
+app.use((error, req, res, next) => {
+  if (!req.path.startsWith('/api')) return next(error);
+  console.error(`[api] ${req.method} ${safeRequestPath(req.originalUrl)} failed: ${error?.message || 'unknown error'}`);
+  return res.status(500).json({ error: 'The API request could not be completed.', code: 'api_internal_error' });
 });
 
 if (process.env.NODE_ENV === 'production') {

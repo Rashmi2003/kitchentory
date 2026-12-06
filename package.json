@@ -20,7 +20,8 @@
     "react": "latest",
     "react-dom": "latest",
     "typescript": "latest",
-    "vite": "latest"
+    "vite": "latest",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@types/react": "latest",

@@ -6,7 +6,7 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypt
 const databasePath = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   'data',
-  'kitchentory_app.sqlite'
+  'kitchentory_household.sqlite'
 );
 
 const database = new Database(databasePath);

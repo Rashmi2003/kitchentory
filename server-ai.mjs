@@ -5,7 +5,7 @@ import * as webpush from 'web-push';
 import { createManualRecipe, databaseStatus, deleteManualRecipe, getDatabaseRecipes, getManualRecipes, updateManualRecipe } from './recipe-database.mjs';
 import { registerUser, authenticateUser, createPasswordResetToken, resetUserPassword } from './auth-database.mjs';
 import { createHousehold, getHouseholdsForOwner, updateHouseholdMembers, deleteHousehold, updateHouseholdPreferences, createHouseholdInvitation, getHouseholdInvitations, getHouseholdInvitationByToken, acceptHouseholdInvitation, savePushSubscription, getPushSubscriptions, removePushSubscription } from './household-database.mjs';
-
+import { getExternalRecommendations } from './external-recipe-api.mjs';
 try { process.loadEnvFile?.(); } catch { /* .env is optional in deployments without push configured */ }
 
 const app = express();
@@ -362,15 +362,72 @@ app.delete('/api/recipes/manual/:id', (req, res) => {
   try { return res.json({ deleted: deleteManualRecipe(req.params.id) }); } catch { return res.status(503).json({ error: 'database_unavailable', message: 'Recipe database unavailable.' }); }
 });
 
-app.post(['/api/recipes/recommendations', '/api/generate-recipes'], (req, res) => {
-  requestNumber += 1;
-  const inventory = Array.isArray(req.body?.inventory) ? req.body.inventory : [];
-  const selectedIngredients = Array.isArray(req.body?.selectedIngredients) ? req.body.selectedIngredients : [];
-  const result = getDatabaseRecipes({ inventory, selectedIngredients, preferences: req.body?.preferences || {} });
-  if (result.error) return res.status(503).json({ error: result.error, message: 'Recipe database unavailable.' });
-  console.log(`[recipe-database] request=${requestNumber} inventory=${inventory.length} selected=${selectedIngredients.length} results=${result.recipes.length}`);
-  return res.json({ source: 'sqlite', recipes: result.recipes, notice: result.recipes.length ? 'Kitchentory recipe database recommendations.' : 'No matching recipes found for these ingredients and filters.' });
-});
+app.post(
+    ['/api/recipes/recommendations', '/api/generate-recipes'],
+    async (req, res) => {
+
+        requestNumber += 1;
+
+        const inventory = Array.isArray(req.body?.inventory)
+            ? req.body.inventory
+            : [];
+
+        const selectedIngredients = Array.isArray(
+            req.body?.selectedIngredients
+        ) ? req.body.selectedIngredients : [];
+
+        const payload = {
+            inventory,
+            selectedIngredients,
+            preferences: req.body?.preferences || {}
+        };
+
+        // Try external recipe API first.
+        if (process.env.SPOONACULAR_API_KEY) {
+            try {
+                const externalRecipes =
+                    await getExternalRecommendations(payload);
+
+                if (externalRecipes.length > 0) {
+                    return res.json({
+                        source: 'spoonacular',
+                        recipes: externalRecipes,
+                        notice: 'External recipe recommendations.'
+                    });
+                }
+            } catch {
+                console.warn(
+                    '[recipe-api] External provider unavailable. Using SQLite fallback.'
+                );
+            }
+        }
+
+        // Use SQLite as a fallback.
+        const result = getDatabaseRecipes(payload);
+
+        if (result.error) {
+            return res.status(503).json({
+                error: result.error,
+                message: 'Recipe database unavailable.'
+            });
+        }
+
+        console.log(
+            `[recipe-database] request=${requestNumber} ` +
+            `inventory=${inventory.length} ` +
+            `selected=${selectedIngredients.length} ` +
+            `results=${result.recipes.length}`
+        );
+
+        return res.json({
+            source: 'sqlite',
+            recipes: result.recipes,
+            notice: result.recipes.length
+                ? 'Kitchentory recipe database recommendations.'
+                : 'No matching recipes found for these ingredients and filters.'
+        });
+    }
+);
 
 // API misses must never fall through to the SPA HTML document.
 app.use('/api', (req, res) => res.status(404).json({ error: 'API endpoint not found.', code: 'api_not_found' }));

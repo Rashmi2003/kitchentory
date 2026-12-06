@@ -142,8 +142,8 @@ export default function BarcodeScanner({ add }: Props) {
       starting.current = reader.start(
         { facingMode: 'environment' },
         {
-          fps: 10,
-          qrbox: { width: 250, height: 120 }
+          fps: 15
+          
         },
         async (decodedText) => {
           if (detected.current || !mounted.current) return;
@@ -345,4 +345,5 @@ export default function BarcodeScanner({ add }: Props) {
     </div>
   );
 }
+
 
